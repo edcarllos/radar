@@ -18,6 +18,14 @@
     <select name="decisao"><option value="">{{ t('filtro.qualquer') }}</option>
     {% for d in decisoes %}<option value="{{ d }}"{% if f.get('decisao') == d %} selected{% endif %}>{{ t('decisao.' ~ d) }}</option>{% endfor %}</select>
   </label>
+  <label>{{ t('filtro.distro') }}
+    <select name="distro"><option value="">{{ t('filtro.qualquer') }}</option>
+    {% for rel, v in versoes.items() %}<option value="{{ rel }}"{% if f.get('distro') == rel %} selected{% endif %}>{{ v.rotulo }}</option>{% endfor %}</select>
+  </label>
+  <label>{{ t('filtro.situacao') }}
+    <select name="situacao"><option value="">{{ t('filtro.qualquer') }}</option>
+    {% for s in situacoes %}<option value="{{ s }}"{% if f.get('situacao') == s %} selected{% endif %}>{{ t('situacao.' ~ s) }}</option>{% endfor %}</select>
+  </label>
   <div class="par">
     <label>{{ t('filtro.cvss') }}<input name="cvss" type="number" min="0" max="10" step="0.1" inputmode="decimal" value="{{ f.get('cvss') }}"></label>
     <label>{{ t('filtro.epss') }}<input name="epss" type="number" min="0" max="1" step="0.01" inputmode="decimal" value="{{ f.get('epss') }}"></label>

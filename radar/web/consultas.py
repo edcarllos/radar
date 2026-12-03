@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass, field
 from urllib.parse import parse_qsl, urlencode
 
-from .. import cve
+from .. import cve, distros
 from ..publicar import DECISOES
 
 POR_PAGINA = 50
@@ -23,6 +23,7 @@ ORDENS = {
     "kev": ("c.kev_data", "c.kev = 1", str),
 }
 PADROES = {"ordem": "prioridade"}
+SITUACOES = {"corrigido": ("c",), "pro": ("p",), "sem_correcao": ("a", "u"), "adiado": ("d",), "em_triagem": ("t",)}
 COLUNAS = ("c.cve, c.publicado, c.status, c.descricao, c.cvss, c.cvss_versao, c.severidade, c.epss, c.epss_pct, "
            "c.kev, c.kev_data, c.ransomware, c.decisao")
 
@@ -70,6 +71,14 @@ def _validar(chave: str, v: str, api: bool) -> str:
             return v
         case "decisao":
             if v not in DECISOES:
+                raise ParametroInvalido(chave)
+            return v
+        case "distro":
+            if v not in distros.VERSOES:
+                raise ParametroInvalido(chave)
+            return v
+        case "situacao":
+            if v not in SITUACOES:
                 raise ParametroInvalido(chave)
             return v
         case "ordem":
@@ -174,6 +183,17 @@ def _where(f: Filtro) -> tuple[list[str], list]:
     if f.get("cwe"):
         where.append("c.cve IN (SELECT cve FROM cve_cwe WHERE cwe = ?)")
         args.append(f.get("cwe"))
+    if f.get("distro") or f.get("situacao"):
+        cond, a = [], []
+        if f.get("distro"):
+            cond.append("rel = ?")
+            a.append(f.get("distro"))
+        if f.get("situacao"):
+            est = SITUACOES[f.get("situacao")]
+            cond.append(f"estado IN ({','.join('?' * len(est))})")
+            a += est
+        where.append(f"c.cve IN (SELECT cve FROM cve_distro WHERE {' AND '.join(cond)})")
+        args += a
     return where, args
 
 

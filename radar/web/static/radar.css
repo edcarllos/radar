@@ -119,3 +119,15 @@ button[type="submit"] { padding: 8px 16px; border: 0; border-radius: 8px; backgr
 .refs li { overflow-wrap: anywhere; font-size: .9rem; }
 .texto { max-width: 760px; }
 .rodape { color: var(--sutil); font-size: .85rem; padding-top: 8px; padding-bottom: 32px; border-top: 1px solid var(--borda); margin-top: 24px; }
+
+.distro { border-top: 1px solid var(--borda); padding: 8px 0; }
+.distro:first-of-type { border-top: 0; }
+.distro summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.distro-nome { font-weight: 600; min-width: 15em; }
+.distro .tabela { margin-top: 8px; }
+.estado-c { background: var(--cinza-f); color: var(--cinza); }
+.estado-a, .estado-u { background: var(--vermelho-f); color: var(--vermelho); }
+.estado-p { background: var(--laranja-f); color: var(--laranja); }
+.estado-d, .estado-t { background: var(--amarelo-f); color: var(--amarelo); }
+.estado-n { background: transparent; color: var(--sutil); border: 1px solid var(--borda); }
+.tabela.compacta th, .tabela.compacta td { padding: 4px 6px; }

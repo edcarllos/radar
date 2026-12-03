@@ -11,10 +11,9 @@ from pathlib import Path
 from .. import banco, cve, rede
 
 URL = "https://security-tracker.debian.org/tracker/data/json"
-RELEASES = {"bullseye": "deb11", "bookworm": "deb12", "trixie": "deb13"}
+RELEASES = {"bookworm": "deb12", "trixie": "deb13"}  # as mesmas da v1 (o 11 saiu do LTS em 08/2026)
 RE_PKG = re.compile(r"^[a-z0-9][a-z0-9+.-]{0,62}$")
 MINIMO_RELATIVO = 0.95
-LOTE = 20_000
 
 ESQUEMA = """
 CREATE TABLE IF NOT EXISTS deb_estado(
@@ -60,27 +59,7 @@ def atualizar(con, downloads: Path) -> dict:
     banco.preparar(con, ESQUEMA)
     arq = downloads / "debian.json"
     mudou = rede.baixar(URL, arq)
-    atual = con.execute("SELECT count(*) FROM deb_estado").fetchone()[0]
-    if not mudou and atual:
-        return {"mudou": False, "linhas": atual}
-    with banco.transacao(con):
-        con.execute(f"CREATE TEMP TABLE deb_novo AS SELECT {COLUNAS} FROM deb_estado WHERE 0")
-        n, lote = 0, []
-        for linha in ler(arq):
-            lote.append(linha)
-            if len(lote) >= LOTE:
-                con.executemany(f"INSERT INTO deb_novo VALUES({','.join('?' * 7)})", lote)
-                n, lote = n + len(lote), []
-        con.executemany(f"INSERT INTO deb_novo VALUES({','.join('?' * 7)})", lote)
-        n += len(lote)
-        if atual and n < MINIMO_RELATIVO * atual:
-            raise rede.ErroFonte(f"Debian encolheu de {atual} para {n} linhas; mantendo a cópia anterior")
-        alterados = con.execute(
-            "INSERT OR IGNORE INTO alterado(fonte, cve) "
-            f"SELECT 'debian', cve FROM (SELECT {COLUNAS} FROM deb_novo EXCEPT SELECT {COLUNAS} FROM deb_estado) "
-            f"UNION SELECT 'debian', cve FROM (SELECT {COLUNAS} FROM deb_estado EXCEPT SELECT {COLUNAS} FROM deb_novo)"
-        ).rowcount
-        con.execute("DELETE FROM deb_estado")
-        con.execute(f"INSERT INTO deb_estado SELECT {COLUNAS} FROM deb_novo ORDER BY cve, release, pacote")
-        con.execute("DROP TABLE deb_novo")
-    return {"mudou": True, "linhas": n, "alterados": alterados}
+    if not mudou and con.execute("SELECT 1 FROM deb_estado LIMIT 1").fetchone():
+        return {"mudou": False}
+    return {"mudou": True, **banco.substituir(con, "deb_estado", tuple(COLUNAS.split(", ")), ler(arq), "debian",
+                                              minimo=MINIMO_RELATIVO)}

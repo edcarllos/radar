@@ -110,3 +110,26 @@ def test_publicacao_morta_no_meio_nao_deixa_sobra(tmp_path, monkeypatch):
     assert (serve / "atual").resolve().name == "gen-2"
     src = banco.abrir(tmp_path / "src" / "sources.db", leitura=True)
     assert src.execute("SELECT count(*) FROM alterado").fetchone()[0] == 1
+
+
+def test_fontes_diarias_nao_rodam_no_pedido_nem_duas_vezes_no_dia(tmp_path, monkeypatch):
+    chamadas = []
+
+    def pesada(_con, _d):
+        chamadas.append(1)
+        return {}
+
+    c = coletor.Coletor(tmp_path, {"nvd": fonte_nvd([registro("CVE-2024-0001")]), "debian": pesada})
+    assert c.diarias == {"debian"}
+    c.coletar("inicial")
+    c.coletar("agenda")
+    c.coletar("pedido")
+    assert len(chamadas) == 1
+    # 21 h depois, a agenda roda de novo
+    from datetime import timedelta
+    real = coletor._agora
+    monkeypatch.setattr(coletor, "_agora", lambda: real() + timedelta(hours=21))
+    c.coletar("pedido")
+    assert len(chamadas) == 1
+    c.coletar("agenda")
+    assert len(chamadas) == 2

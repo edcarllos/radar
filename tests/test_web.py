@@ -25,7 +25,18 @@ def chamar(a, caminho, qs="", metodo="GET", **cab):
 def app(tmp_path, monkeypatch):
     regs = [registro(f"CVE-2024-{i:04d}", mod=f"2026-01-{1 + i % 28:02d}T00:00:00.000") for i in range(1, 121)]
     regs[0]["cve"]["descriptions"][0]["value"] = "Remote code execution in openssl"
-    c = coletor.Coletor(tmp_path, {"nvd": fonte_nvd(regs), "kev": fonte_kev(["CVE-2024-0001"])})
+    def fonte_debian(con, _d):
+        from radar import banco, cve
+        from radar.fontes import debian
+        banco.preparar(con, debian.ESQUEMA)
+        con.executemany("INSERT INTO deb_estado VALUES(?,?,?,?,?,?,?)", [
+            (cve.para_int("CVE-2024-0001"), "deb12", "openssl", "resolved", "high", "3.0.15-1~deb12u1", ""),
+            (cve.para_int("CVE-2024-0002"), "deb12", "vim", "open", "low", "", ""),
+        ])
+        return {}
+
+    c = coletor.Coletor(tmp_path, {"nvd": fonte_nvd(regs), "kev": fonte_kev(["CVE-2024-0001"]),
+                                   "debian": fonte_debian})
     c.coletar("inicial")
     monkeypatch.setattr(config, "SERVE", tmp_path / "serve")
     monkeypatch.setattr(config, "CTL", tmp_path / "ctl")
@@ -125,3 +136,19 @@ def test_sem_banco_publicado(tmp_path, monkeypatch):
     s, _, corpo = chamar(a, "/healthz")
     assert s == 200 and json.loads(corpo)["dados"] is False
     assert chamar(a, "/pt/")[0] == 503
+
+
+def test_correcao_por_distro(app):
+    d = json.loads(chamar(app, "/api/v1/cve/CVE-2024-0001")[2])
+    deb = {x["rel"]: x for x in d["distros"]}["deb12"]
+    assert deb["pior"] == {"rel": "deb12", "estado": "c", "versao": "3.0.15-1~deb12u1", "pacote": "openssl"}
+    assert deb["url"] == "https://security-tracker.debian.org/tracker/CVE-2024-0001"
+    s, _, corpo = chamar(app, "/pt/cve/CVE-2024-0001")
+    assert s == 200 and "Debian 12 (bookworm)" in corpo.decode() and "3.0.15-1~deb12u1" in corpo.decode()
+    d = json.loads(chamar(app, "/api/v1/cves", "distro=deb12&situacao=sem_correcao")[2])
+    assert [x["id"] for x in d["itens"]] == ["CVE-2024-0002"]
+    d = json.loads(chamar(app, "/api/v1/cves", "distro=deb12")[2])
+    assert d["total"] == 2
+    assert chamar(app, "/api/v1/cves", "distro=deb11")[0] == 400
+    assert chamar(app, "/pt/cves", "situacao=talvez")[0] == 400
+    assert chamar(app, "/pt/cves", "distro=deb12&situacao=corrigido")[0] == 200
