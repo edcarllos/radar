@@ -20,6 +20,29 @@ from pathlib import Path
 from . import config
 
 TENTAVEIS = (429, 500, 502, 503, 504)
+CONECTAR_S = 10.0  # por endereço; o `timeout` de cada chamada vale para a leitura
+
+
+class _Conexao(http.client.HTTPSConnection):
+    """Conecta com limite curto por endereço: um IP morto no DNS (ex.: um dos três do ubuntu.com) não segura a
+    coleta pelo tempo de leitura inteiro antes de tentar o próximo."""
+
+    def connect(self):
+        leitura = self.timeout
+        self.timeout = CONECTAR_S
+        try:
+            super().connect()
+        finally:
+            self.timeout = leitura
+        self.sock.settimeout(leitura)
+
+
+class _Https(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(_Conexao, req, context=self._context)
+
+
+_abridor = urllib.request.build_opener(_Https())
 
 
 class ErroFonte(Exception):
@@ -51,7 +74,7 @@ def obter(
     for n in range(tentativas):
         retry_after = None
         try:
-            with urllib.request.urlopen(_pedido(url, cab), timeout=timeout) as r:
+            with _abridor.open(_pedido(url, cab), timeout=timeout) as r:
                 dados = r.read()
                 if r.headers.get("Content-Encoding") == "gzip":
                     dados = gzip.decompress(dados)
@@ -104,7 +127,7 @@ def baixar(
     for n in range(tentativas):
         retry_after = None
         try:
-            with urllib.request.urlopen(_pedido(url, cab), timeout=timeout) as r, open(parcial, "wb") as f:
+            with _abridor.open(_pedido(url, cab), timeout=timeout) as r, open(parcial, "wb") as f:
                 shutil.copyfileobj(r, f, 1 << 20)
                 novo = {
                     "url": url,

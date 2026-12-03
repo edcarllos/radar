@@ -11,6 +11,8 @@ Dois modos:
       Mesmo dia: compara o "so" de cada CVE do KEV na exploradas.json da v1 com o pior caso da v2 (`cve_distro`).
       Estado e versão contam; o pacote só quando o estado é c ou p (nos estados em aberto do RHEL a v1 pegava o
       primeiro pacote na ordem da Hydra, que o VEX não reproduz).
+      Diferença explicada (contada à parte): no Ubuntu, v1 "t" e v2 "d". A v1 lia só `active/` do Ubuntu CVE
+      Tracker; CVEs em `retired/` caíam no padrão "em triagem". O VEX traz o estado real ("ignored" -> d).
 
 Saída: JSON com totais por versão e exemplos das diferenças.
 """
@@ -100,17 +102,22 @@ def kev(exploradas: Path, serve: Path) -> dict:
                 tipo = "so_v1" if b is None else "so_v2"
             elif a_t[0] != b[0] or a_t[1] != b[1]:
                 tipo = "estado_ou_versao"
+            elif (distros.VERSOES[rel]["familia"] == "ubuntu" and a_t[0] == "t" and b[0] == "d"
+                  and a_t[1] == b[1]):
+                tipo = "explicada_uct_retired"
             elif a_t[0] in ("c", "p") and a_t[2] != b[2]:
                 tipo = "pacote"
             else:
                 tipo = "igual"
             por_rel[rel][tipo] += 1
-            if tipo != "igual" and len(exemplos[rel]) < 12:
+            if tipo not in ("igual", "explicada_uct_retired") and len(exemplos[rel]) < 12:
                 exemplos[rel].append({"cve": c, "v1": a_t, "v2": b, "tipo": tipo})
     out = {}
     for rel, cont in por_rel.items():
         total = sum(cont.values())
+        ok = cont["igual"] + cont["explicada_uct_retired"]
         out[rel] = {"total": total, **cont, "pct": round(100 * cont["igual"] / max(total, 1), 2),
+                    "pct_com_explicadas": round(100 * ok / max(total, 1), 2),
                     "exemplos": exemplos[rel]}
     return out
 
