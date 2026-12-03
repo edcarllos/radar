@@ -113,6 +113,6 @@ As diferenças de pontuação e de linhas Ubuntu vêm da cobertura do "Ubuntu po
 | USN (16 páginas) | 119 s |
 | Ubuntu por CVE | 797 s na primeira carga (200 CVEs): a ubuntu.com leva 6 a 16 s para gerar cada JSON. Completa em poucas coletas; o prazo de 10 min agora é conferido a cada 8 CVEs |
 | CTIR Gov e CAIS | 267 s (110 alertas do CTIR, 18 do CAIS, 1 pedido por segundo; 17 assinaturas ok, 1 falha) |
-| Páginas (p95 sem cache, VM) | Hoje 56 ms, itens 36 ms, item 65 ms, alertas 35 ms, fontes 9 ms |
+| Páginas (uma requisição na VM, sem cache) | Hoje 56 ms, itens 36 ms, item 65 ms, alertas 35 ms, fontes 9 ms |
 
 A primeira vista dos itens foi semeada dos 84 itens do `vulns.json` publicado pela v1 (03/12 09:36).
