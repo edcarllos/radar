@@ -21,7 +21,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from . import banco, config, estado, publicar
-from .fontes import debian, epss, kev, msrc, nvd, redhat, ubuntu, usn
+from .fontes import curadoria, debian, dsa, epss, kev, msrc, nacionais, nvd, redhat, ubuntu, ubuntu_cve, usn
 
 INTERVALO = timedelta(hours=2)
 CICLO_S = 30
@@ -44,15 +44,19 @@ def _nvd(con, _downloads: Path) -> dict:
     return nvd.incremental(con, nvd.Cliente(config.segredo("nvd_api_key")), log=log)
 
 
-FONTES = {
+FONTES = {  # em ordem: ubuntu_cve usa a curadoria, os avisos (dsa, usn) e a NVD
     "nvd": _nvd,
     "kev": kev.atualizar,
     "epss": epss.atualizar,
+    "curadoria": curadoria.atualizar,
+    "dsa": dsa.atualizar,
     "debian": debian.atualizar,
     "ubuntu": ubuntu.atualizar,
     "usn": usn.atualizar,
+    "ubuntu_cve": ubuntu_cve.atualizar,
     "redhat": redhat.atualizar,
     "msrc": msrc.atualizar,
+    "nacionais": nacionais.atualizar,
 }
 # Fontes pesadas (arquivos grandes, minutos de CPU): uma vez por dia, e nunca no "Atualizar agora".
 DIARIAS = {"debian", "ubuntu", "redhat", "msrc"}
@@ -189,6 +193,7 @@ class Coletor:
                 publicada = publicar.publicar(self.serve, self.fontes_db, self.estado_db, coleta, log=log)
                 with banco.transacao(src):
                     src.execute("DELETE FROM alterado")  # nada mais grava nas fontes durante a coleta (trava)
+                estado.gravar_itens(est, publicada.pop("itens_estado", {}))
                 log(f"geração {publicada['geracao']} publicada em {publicada['segundos_total']} s")
             except Exception as e:  # noqa: BLE001 - mantém a geração anterior no ar
                 resultado["publicacao"] = {"erro": f"{type(e).__name__}: {e}"[:500]}

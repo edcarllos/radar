@@ -1,9 +1,39 @@
 {% extends "base.html" %}
-{% from "_macros.html" import decisao, kev as selo_kev, cvss %}
+{% from "_macros.html" import decisao, kev as selo_kev, cvss, situacao %}
 {% block conteudo %}
 <section class="destaque">
   <h1>{{ t('inicio.titulo') }}</h1>
-  <p class="sutil">{{ t('inicio.coleta', quando=meta.gerado_em|data(lingua), cves=contagem.cves|milhar(lingua), kev=contagem.kev|milhar(lingua)) }}</p>
+  <p class="sutil">{{ t('inicio.coleta', quando=meta.gerado_em|data(lingua), cves=contagem.cves|milhar(lingua), kev=contagem.kev|milhar(lingua)) }}
+    <a href="/{{ lingua }}/fontes">{{ t('inicio.fontes_ok', ok=saude_ok, total=saude_total) }}</a></p>
+</section>
+
+{% if saude %}
+<p class="alerta-fontes" role="status">{{ t('inicio.fontes_problema', n=saude|length) }}
+  {% for f in saude %}<span class="selo fonte-{{ f.situacao }}">{{ f.rotulo }}: {{ t('fontes.' ~ f.situacao) }}</span> {% endfor %}
+  <a href="/{{ lingua }}/fontes">{{ t('inicio.ver_fontes') }} →</a></p>
+{% endif %}
+
+<section class="cartao">
+  <h2>{{ t('inicio.curados') }}</h2>
+  <p class="sutil">{{ t('inicio.curados_desc', n=curados_total) }}</p>
+  {% if curados %}
+  <ul class="lista-cve">
+  {% for x in curados %}
+    <li>
+      <div class="linha-topo">
+        {{ situacao(x.situacao, t) }}
+        {{ decisao(x.decisao.codigo, t) }}
+        {% if x.ransomware %}<span class="selo selo-kev">ransomware</span>{% endif %}
+        <span class="data">{{ t('item.vence', data=x.decisao.vence_em|data(lingua)) }}</span>
+      </div>
+      <a class="produto" href="/{{ lingua }}/item/{{ x.id }}" lang="pt-BR">{{ x.titulo }}</a>
+    </li>
+  {% endfor %}
+  </ul>
+  <a class="mais" href="/{{ lingua }}/itens">{{ t('inicio.ver_itens') }} →</a>
+  {% else %}
+  <p class="sutil">{{ t('lista.vazia') }}</p>
+  {% endif %}
 </section>
 
 <div class="grade-inicio">
@@ -28,6 +58,18 @@
 </section>
 
 <div>
+<section class="cartao">
+  <h2>{{ t('inicio.alertas') }}</h2>
+  {% if alertas %}
+  <ul class="eventos">
+  {% for a in alertas %}
+    <li><span class="data">{{ a.data|data(lingua) }}</span> {{ a.fonte }}: <a href="{{ a.url }}" rel="noopener" lang="pt-BR">{{ a.titulo }}</a></li>
+  {% endfor %}
+  </ul>
+  {% else %}<p class="sutil">{{ t('lista.vazia') }}</p>{% endif %}
+  <a class="mais" href="/{{ lingua }}/alertas">{{ t('inicio.ver_alertas') }} →</a>
+</section>
+
 <section class="cartao">
   <h2>{{ t('inicio.eventos') }}</h2>
   {% if eventos %}

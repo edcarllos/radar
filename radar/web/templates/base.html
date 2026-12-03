@@ -19,7 +19,10 @@
     <a class="marca" href="/{{ lingua }}/"><span class="marca-icone" aria-hidden="true"></span>{{ t('site.nome') }}</a>
     <nav aria-label="principal">
       <a href="/{{ lingua }}/"{% if caminho == '/' ~ lingua ~ '/' %} aria-current="page"{% endif %}>{{ t('nav.inicio') }}</a>
+      <a href="/{{ lingua }}/itens"{% if caminho.startswith('/' ~ lingua ~ '/item') %} aria-current="page"{% endif %}>{{ t('nav.itens') }}</a>
       <a href="/{{ lingua }}/cves"{% if caminho.startswith('/' ~ lingua ~ '/cve') %} aria-current="page"{% endif %}>{{ t('nav.cves') }}</a>
+      <a href="/{{ lingua }}/alertas"{% if caminho.endswith('/alertas') %} aria-current="page"{% endif %}>{{ t('nav.alertas') }}</a>
+      <a href="/{{ lingua }}/fontes"{% if caminho.endswith('/fontes') %} aria-current="page"{% endif %}>{{ t('nav.fontes') }}</a>
       <a href="/{{ lingua }}/sobre"{% if caminho.endswith('/sobre') %} aria-current="page"{% endif %}>{{ t('nav.sobre') }}</a>
       <button type="button" class="tema" data-tema hidden aria-label="{{ t('nav.tema') }}" data-rotulos="{{ t('tema.auto') }}|{{ t('tema.claro') }}|{{ t('tema.escuro') }}">{{ t('tema.auto') }}</button>
     </nav>

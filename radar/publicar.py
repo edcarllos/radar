@@ -11,9 +11,11 @@ import shutil
 import sqlite3
 import time
 from compression import zstd
+from datetime import date
 from pathlib import Path
 
-from . import banco, correcoes
+from . import banco, correcoes, estado, itens
+from .fontes import curadoria
 
 ORDEM_EXPL = {"none": 0, "poc": 1, "active": 2}
 DECISOES = ("acompanhar", "acompanhar_de_perto", "agir_em_breve", "agir_agora")  # índice = peso na ordem
@@ -201,7 +203,8 @@ def _trocar_atual(serve_dir: Path, n: int) -> None:
             shutil.rmtree(p, ignore_errors=True)
 
 
-def montar(destino: Path, fontes_db: Path, estado_db: Path | None, coleta: int, log=print) -> dict:
+def montar(destino: Path, fontes_db: Path, estado_db: Path | None, coleta: int, log=print,
+           data: str | None = None) -> dict:
     """Monta um serve.db completo em `destino` a partir das fontes. Não mexe no que está publicado."""
     t0 = time.monotonic()
     con = sqlite3.connect(destino, autocommit=True)
@@ -213,6 +216,8 @@ def montar(destino: Path, fontes_db: Path, estado_db: Path | None, coleta: int, 
     tem = {r[0] for r in src.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     kev = {n: (d, r) for n, d, r in src.execute("SELECT cve, adicionado, ransomware FROM kev")} if "kev" in tem else {}
     epss = {n: (e, p) for n, e, p in src.execute("SELECT cve, nota, percentil FROM epss")} if "epss" in tem else {}
+    # missão dos CVEs sem item curado: o padrão de criticidade.json (a v1 não decidia CVE fora dos itens)
+    missao = itens.missao_padrao(curadoria.ler(src, "criticidade.json", {}) if "curadoria" in tem else {})
     ids_produto: dict[tuple[str, str], int] = {}
     uso_produto: dict[int, int] = {}
     con.execute("BEGIN")
@@ -237,7 +242,7 @@ def montar(destino: Path, fontes_db: Path, estado_db: Path | None, coleta: int, 
         e = epss.get(num)
         k = kev.get(num)
         expl, auto, total, fonte = ssvc(m, k is not None, e[0] if e else None)
-        dec = decidir(expl, auto, total, "media")
+        dec = decidir(expl, auto, total, missao)
         prods = produtos(r)
         ws = cwes(r)
         lote_cve.append((
@@ -271,6 +276,14 @@ def montar(destino: Path, fontes_db: Path, estado_db: Path | None, coleta: int, 
         con.executemany(f"INSERT INTO kev VALUES({','.join('?' * 11)})", src.execute("SELECT * FROM kev"))
     por_distro = correcoes.montar(src, con)
     log(f"publicar: correção por distro em {len(por_distro)} versões")
+    anterior = {}
+    if estado_db and estado_db.exists():
+        est = banco.abrir(estado_db, leitura=True)
+        tem_est = est.execute("SELECT 1 FROM sqlite_master WHERE name='item_estado'").fetchone()
+        anterior = estado.itens_anteriores(est) if tem_est else {}
+        est.close()
+    curados = itens.publicar(src, con, anterior, data or date.today().isoformat())
+    log(f"publicar: {curados['itens']} itens curados, {curados['alertas']} alertas nacionais")
     if estado_db and estado_db.exists():
         est = banco.abrir(estado_db, leitura=True)
         con.executemany(
@@ -286,11 +299,12 @@ def montar(destino: Path, fontes_db: Path, estado_db: Path | None, coleta: int, 
         ("kev", con.execute("SELECT count(*) FROM cve WHERE kev=1").fetchone()[0]),
         ("rejeitados", con.execute("SELECT count(*) FROM cve WHERE status='Rejected'").fetchone()[0]),
         ("produtos", len(ids_produto)),
+        ("itens", curados["itens"]), ("alertas", curados["alertas"]),
         *((f"distro.{rel}", c["cves"]) for rel, c in por_distro.items()),
     ])
     agora = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     con.executemany("INSERT INTO meta VALUES(?, ?)", [
-        ("coleta", str(coleta)), ("gerado_em", agora), ("esquema", "2"),
+        ("coleta", str(coleta)), ("gerado_em", agora), ("esquema", "3"), ("missao_padrao", missao),
         ("epss_modelo", banco.ler_cursor(src, "epss.modelo") or "") if "cursor" in tem else ("epss_modelo", ""),
     ])
     con.execute("COMMIT")
@@ -300,7 +314,8 @@ def montar(destino: Path, fontes_db: Path, estado_db: Path | None, coleta: int, 
     con.execute("INSERT INTO cve_fts(cve_fts) VALUES('optimize')")
     con.execute("ANALYZE")
     con.close()
-    return {"cves": n, "produtos": len(ids_produto), "segundos_carga": round(t_carga, 1),
+    return {"cves": n, "produtos": len(ids_produto), "itens": curados["itens"], "itens_estado": curados["estado"],
+            "segundos_carga": round(t_carga, 1),
             "segundos_total": round(time.monotonic() - t0, 1), "serve_mb": round(destino.stat().st_size / 2**20, 1)}
 
 

@@ -7,3 +7,12 @@
 {% macro cvss(nota, sev, lingua) -%}
 {% if nota is not none %}<span class="nota sev-{{ (sev or '')|lower }}">{{ nota|numero(1, lingua) }}</span>{% else %}<span class="nota sev-">–</span>{% endif %}
 {%- endmacro %}
+{% macro situacao(codigo, t) -%}
+<span class="selo situacao-{{ codigo }}">{{ t('item.situacao.' ~ codigo) }}</span>
+{%- endmacro %}
+{% macro linha_estado(codigo, t) -%}
+<span class="selo linha-{{ codigo }}">{{ t('linha.' ~ codigo) }}</span>
+{%- endmacro %}
+{% macro prazo(dz, t, lingua) -%}
+{% if dz.vence_em %}<span class="prazo" title="{{ t('decisao.sugestao') }}">{{ t('item.vence', data=dz.vence_em|data(lingua)) }}</span>{% endif %}
+{%- endmacro %}

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import decisao, cvss %}
+{% from "_macros.html" import decisao, cvss, situacao %}
 {% block titulo %}{{ c.id }} · {{ t('site.nome') }}{% endblock %}
 {% block conteudo %}
 <article class="cve">
@@ -30,7 +30,7 @@
     <dt>{{ t('ssvc.impacto') }}</dt><dd>{{ t('sim') if c.ssvc.impacto_total else t('nao') }}</dd>
     <dt>{{ t('cve.fonte') }}</dt><dd>{{ t('ssvc.fonte.' ~ c.ssvc.fonte) }}</dd>
   </dl>
-  <p class="sutil">{{ t('decisao.explica') }}</p>
+  <p class="sutil">{{ t('decisao.explica', missao=t('missao.' ~ c.decisao.missao)) }}</p>
 </section>
 
 <section class="cartao">
@@ -68,6 +68,21 @@
   </div>
   {% else %}<p class="sutil">{{ t('cve.sem_cvss') }}</p>{% endif %}
 </section>
+
+{% if c.itens or c.alertas %}
+<section class="cartao" id="contexto">
+  <h2>{{ t('cve.contexto') }}</h2>
+  {% if c.itens %}
+  <h3>{{ t('cve.itens') }}</h3>
+  <ul>{% for x in c.itens %}<li>{{ situacao(x.situacao, t) }} {% if x.decisao != 'nao_se_aplica' %}{{ decisao(x.decisao, t, curta=true) }}{% endif %} <a href="/{{ lingua }}/item/{{ x.id }}" lang="pt-BR">{{ x.titulo }}</a>{% if x.vence_em %} <span class="sutil">· {{ t('item.vence', data=x.vence_em|data(lingua)) }}</span>{% endif %}</li>{% endfor %}</ul>
+  <p class="sutil">{{ t('cve.itens_explica') }}</p>
+  {% endif %}
+  {% if c.alertas %}
+  <h3>{{ t('alertas.titulo') }}</h3>
+  <ul>{% for a in c.alertas %}<li><span class="data">{{ a.data|data(lingua) }}</span> {{ a.fonte }}: <a href="{{ a.url }}" rel="noopener" lang="pt-BR">{{ a.titulo }}</a>{% if a.assinatura == 'ok' %} <span class="selo">{{ t('alertas.assinado') }}</span>{% endif %}</li>{% endfor %}</ul>
+  {% endif %}
+</section>
+{% endif %}
 
 <section class="cartao" id="distros">
   <h2>{{ t('cve.distros') }}</h2>
