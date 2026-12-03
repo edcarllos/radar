@@ -21,7 +21,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from . import banco, config, estado, publicar
-from .fontes import epss, kev, nvd
+from .fontes import debian, epss, kev, msrc, nvd, redhat, ubuntu
 
 INTERVALO = timedelta(hours=2)
 CICLO_S = 30
@@ -48,7 +48,15 @@ FONTES = {
     "nvd": _nvd,
     "kev": kev.atualizar,
     "epss": epss.atualizar,
+    "debian": debian.atualizar,
+    "ubuntu": ubuntu.atualizar,
+    "redhat": redhat.atualizar,
+    "msrc": msrc.atualizar,
 }
+# Fontes pesadas (arquivos grandes, minutos de CPU): uma vez por dia, e nunca no "Atualizar agora".
+DIARIAS = {"debian", "ubuntu", "redhat", "msrc"}
+INTERVALO_DIARIA = timedelta(hours=20)
+REPETIR_FALHA = timedelta(hours=4)
 
 
 class Painel:
@@ -83,6 +91,7 @@ class Coletor:
         for p in (self.fontes_db.parent, self.estado_db.parent, self.serve, self.ctl, self.downloads, base / "tmp"):
             p.mkdir(parents=True, exist_ok=True)
         self.fontes = fontes if fontes is not None else FONTES
+        self.diarias = DIARIAS & set(self.fontes)
         self.painel = Painel(self.ctl)
         self.pedido = self.ctl / "atualizar.pedido"
 
@@ -106,6 +115,17 @@ class Coletor:
     def proxima(self) -> datetime:
         ultima = self.ultima_inicio()
         return (ultima + INTERVALO) if ultima else _agora()
+
+    def _diaria_vence(self, motivo: str, f: dict | None, agora: datetime) -> bool:
+        if motivo == "pedido":
+            return False
+        if not f or not f.get("ultimo_ok"):
+            tentou = f and f.get("ultima_tentativa")
+            return not tentou or agora - datetime.fromisoformat(tentou) >= REPETIR_FALHA
+        if agora - datetime.fromisoformat(f["ultimo_ok"]) < INTERVALO_DIARIA:
+            return False
+        tentou = f.get("ultima_tentativa")
+        return not tentou or agora - datetime.fromisoformat(tentou) >= REPETIR_FALHA
 
     # ---------- coleta ----------
     def coletar(self, motivo: str) -> dict | None:
@@ -132,7 +152,10 @@ class Coletor:
         src = banco.abrir(self.fontes_db)
         banco.preparar(src)
         resultado = {}
+        tempos = {f["nome"]: f for f in estado.fontes(est)}
         for nome, fn in self.fontes.items():
+            if nome in self.diarias and not self._diaria_vence(motivo, tempos.get(nome), inicio):
+                continue
             self.painel.atualizar(coletando={"id": coleta, "inicio": _iso(inicio), "motivo": motivo, "fonte": nome})
             t0 = time.monotonic()
             erro, info = None, {}

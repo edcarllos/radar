@@ -13,7 +13,7 @@ import time
 from compression import zstd
 from pathlib import Path
 
-from . import banco
+from . import banco, correcoes
 
 ORDEM_EXPL = {"none": 0, "poc": 1, "active": 2}
 DECISOES = ("acompanhar", "acompanhar_de_perto", "agir_em_breve", "agir_agora")  # índice = peso na ordem
@@ -269,6 +269,8 @@ def montar(destino: Path, fontes_db: Path, estado_db: Path | None, coleta: int, 
                     ((i, a, b, uso_produto.get(i, 0)) for (a, b), i in ids_produto.items()))
     if "kev" in tem:
         con.executemany(f"INSERT INTO kev VALUES({','.join('?' * 11)})", src.execute("SELECT * FROM kev"))
+    por_distro = correcoes.montar(src, con)
+    log(f"publicar: correção por distro em {len(por_distro)} versões")
     if estado_db and estado_db.exists():
         est = banco.abrir(estado_db, leitura=True)
         con.executemany(
@@ -284,16 +286,17 @@ def montar(destino: Path, fontes_db: Path, estado_db: Path | None, coleta: int, 
         ("kev", con.execute("SELECT count(*) FROM cve WHERE kev=1").fetchone()[0]),
         ("rejeitados", con.execute("SELECT count(*) FROM cve WHERE status='Rejected'").fetchone()[0]),
         ("produtos", len(ids_produto)),
+        *((f"distro.{rel}", c["cves"]) for rel, c in por_distro.items()),
     ])
     agora = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     con.executemany("INSERT INTO meta VALUES(?, ?)", [
-        ("coleta", str(coleta)), ("gerado_em", agora), ("esquema", "1"),
+        ("coleta", str(coleta)), ("gerado_em", agora), ("esquema", "2"),
         ("epss_modelo", banco.ler_cursor(src, "epss.modelo") or "") if "cursor" in tem else ("epss_modelo", ""),
     ])
     con.execute("COMMIT")
     src.close()
     t_carga = time.monotonic() - t0
-    con.executescript(INDICES)
+    con.executescript(INDICES + correcoes.INDICES)
     con.execute("INSERT INTO cve_fts(cve_fts) VALUES('optimize')")
     con.execute("ANALYZE")
     con.close()

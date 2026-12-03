@@ -5,7 +5,8 @@ import gzip
 import io
 import json
 import tarfile
-from compression import zstd
+
+import pytest
 
 from radar import banco, cve
 from radar.fontes import debian, epss, kev, msrc, redhat, ubuntu
@@ -107,44 +108,142 @@ def test_ubuntu_oval(tmp_path):
     arq = tmp_path / "o.xml.bz2"
     arq.write_bytes(bz2.compress(OVAL.encode()))
     n = C("CVE-2024-0001")
-    assert list(ubuntu.ler(arq, "u2404")) == [
-        (n, "u2404", "openssl", "c", "3.0.13-0ubuntu3.2", "high"),
-        (n, "u2404", "curl", "p", "8.5.0-2ubuntu10.1+esm1", "high"),
-        (n, "u2404", "vim", "u", "", "high"),
-        (n, "u2404", "linux-aws", "k", "6.8.0-1009.9", "high"),
+    prios = {}
+    assert list(ubuntu.ler_oval(arq, "u2404", prios)) == [
+        (n, "u2404", "P", "openssl", "c", "3.0.13-0ubuntu3.2"),
+        (n, "u2404", "P", "curl", "p", "8.5.0-2ubuntu10.1+esm1"),
+        (n, "u2404", "P", "vim", "u", "-"),
+        (n, "u2404", "K", "linux-aws", "c", "6.8.0-1009.9"),
     ]
+    assert prios[n][0] == "high"
 
 
-VEX = {"vulnerabilities": [{
-    "cve": "CVE-2024-0001",
-    "product_status": {
-        "fixed": ["AppStream-9.4.0.Z.EUS:php-0:8.0.30-1.el9_4.src", "BaseOS-8.10.0.Z.MAIN:openssl-1:1.1.1k-12.el8_10.src"],
-        "known_affected": ["red_hat_enterprise_linux_10:php"],
-        "known_not_affected": ["red_hat_enterprise_linux_7:php", "red_hat_openshift_4:php"],
-    },
-    "remediations": [{"category": "vendor_fix", "url": "https://access.redhat.com/errata/RHSA-2024:1234",
-                      "product_ids": ["AppStream-9.4.0.Z.EUS:php-0:8.0.30-1.el9_4.src"]}],
-}]}
+@pytest.mark.parametrize("status,texto,esperado", [
+    ("affected", "This package (for the given release) is vulnerable to the CVE and needs fixing. CVE Notes", "a"),
+    ("affected", "...is vulnerable to the CVE, needs fixing, and it is being actively worked on.", "a"),
+    ("affected", "...the problem is understood, but the Ubuntu Security Team decided to not fix it.", "d"),
+    ("affected", "This package (for the given release) is no longer supported. Please upgrade your system.", "d"),
+    ("under_investigation", "...the problem is understood, but it is currently deferred. CVE Notes", "d"),
+    ("under_investigation", "Ubuntu Security Team classified this CVE as of Medium priority.", "t"),
+    ("not_affected", "", "n"),
+    ("fixed", "", None),
+])
+def test_ubuntu_vex_estados(status, texto, esperado):
+    assert ubuntu.estado_vex(status, texto) == esperado
 
 
-def test_redhat_linhas_e_streaming(tmp_path):
+def test_ubuntu_vex_produto():
+    assert ubuntu._produto("pkg:deb/ubuntu/glibc@2.35-0ubuntu3.18?arch=source&distro=jammy") == \
+        ("u2204", "glibc", "2.35-0ubuntu3.18")
+    assert ubuntu._produto("pkg:deb/ubuntu/glibc@2.31-0ubuntu9.18+esm2?arch=source&distro=esm-infra/focal") == \
+        ("esm:u2004", "glibc", "2.31-0ubuntu9.18+esm2")
+    assert ubuntu._produto("pkg:deb/ubuntu/glibc-source@2.35?arch=amd64&distro=jammy") is None
+    assert ubuntu._produto("pkg:deb/ubuntu/glibc@2.27?arch=source&distro=bionic") is None
+    assert ubuntu._produto("pkg:deb/ubuntu/glibc@2.35?arch=source&distro=fips-updates/jammy") is None
+
+
+def _tar_xz(arquivos: dict) -> bytes:
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:xz") as tar:
+        for nome, conteudo in arquivos.items():
+            dados = json.dumps(conteudo).encode()
+            info = tarfile.TarInfo(nome)
+            info.size = len(dados)
+            tar.addfile(info, io.BytesIO(dados))
+    return buf.getvalue()
+
+
+def test_ubuntu_vex_arquivo(tmp_path):
+    src = "pkg:deb/ubuntu/{}@{}?arch=source&distro={}"
+    cve_doc = {"statements": [
+        {"status": "affected", "action_statement": "is vulnerable to the CVE and needs fixing.",
+         "products": [{"@id": src.format("vim", "9.1", "noble")}, {"@id": src.format("vim", "9.0", "esm-apps/jammy")}]},
+        {"status": "fixed", "products": [{"@id": src.format("vim", "9.1.1", "jammy")}]},
+    ]}
+    usn_doc = {"statements": [{"status": "fixed", "timestamp": "2026-11-30T10:00:00Z",
+                               "vulnerability": {"aliases": ["CVE-2024-0001"]},
+                               "products": [{"@id": src.format("vim", "2:9.1-1ubuntu0.1", "noble")},
+                                            {"@id": src.format("vim", "2:8.2-1ubuntu0.1+esm1", "esm-apps/focal")}]}]}
+    arq = tmp_path / "v.tar.xz"
+    arq.write_bytes(_tar_xz({"vex/cve/2024/CVE-2024-0001.json": cve_doc, "vex/usn/USN-7000-1.json": usn_doc}))
+    estat = {"cve": 0, "usn": 0, "invalidos": 0}
+    usns, estados = [], []
+    with pytest.raises(ubuntu.rede.ErroFonte):  # amostra com menos de 1000 CVEs: recusa no fim (nada é gravado)
+        for x in ubuntu.ler_vex(arq, estat, usns):
+            estados.append(x)
+    n = C("CVE-2024-0001")
+    assert estados == [(n, "u2404", "vim", "a")]  # a linha esm-apps/jammy não conta (como o UCT na v1)
+    assert usns == [("USN-7000-1", "2026-11-30T10:00:00", "u2404", "vim", "2:9.1-1ubuntu0.1", n),
+                    ("USN-7000-1", "2026-11-30T10:00:00", "u2004", "vim", "2:8.2-1ubuntu0.1+esm1", n)]
+    assert estat == {"cve": 1, "usn": 1, "invalidos": 0}
+
+
+def _arvore(*plats):
+    return {"branches": [{"category": "vendor", "branches": [
+        {"category": "product_name", "name": nome, "product": {"product_id": pid, "name": nome,
+                                                               "product_identification_helper": {"cpe": cpe}}}
+        for pid, nome, cpe in plats]}]}
+
+
+VEX = {
+    "product_tree": _arvore(
+        ("AppStream-9.4.0.Z.MAIN", "Red Hat Enterprise Linux AppStream (v. 9)", "cpe:/a:redhat:enterprise_linux:9::appstream"),
+        ("AppStream-9.2.0.Z.EUS", "RHEL AppStream EUS (v.9.2)", "cpe:/a:redhat:rhel_eus:9.2::appstream"),
+        ("BaseOS-8.10.0.Z.MAIN", "Red Hat Enterprise Linux BaseOS (v. 8)", "cpe:/o:redhat:enterprise_linux:8::baseos"),
+        ("red_hat_enterprise_linux_10", "Red Hat Enterprise Linux 10", "cpe:/o:redhat:enterprise_linux:10"),
+        ("red_hat_enterprise_linux_8", "Red Hat Enterprise Linux 8", "cpe:/o:redhat:enterprise_linux:8"),
+        ("red_hat_enterprise_linux_7", "Red Hat Enterprise Linux 7", "cpe:/o:redhat:rhel_els:7"),
+    ),
+    "vulnerabilities": [{
+        "cve": "CVE-2024-0001",
+        "product_status": {
+            "fixed": ["AppStream-9.4.0.Z.MAIN:php-0:8.0.30-1.el9_4.src", "AppStream-9.4.0.Z.MAIN:php-0:8.0.30-2.el9_4.src",
+                      "AppStream-9.4.0.Z.MAIN:php-0:8.0.30-2.el9_4.x86_64",
+                      "AppStream-9.2.0.Z.EUS:php-0:8.0.40-1.el9_2.src",
+                      "BaseOS-8.10.0.Z.MAIN:openssl-1:1.1.1k-12.el8_10.src"],
+            "known_affected": ["red_hat_enterprise_linux_10:php", "red_hat_enterprise_linux_10:php.src",
+                               "red_hat_enterprise_linux_8:toolbox.src::container-tools:4.0",
+                               "red_hat_enterprise_linux_8:pki-servlet-engine.src"],
+            "known_not_affected": ["red_hat_enterprise_linux_7:php", "red_hat_openshift_4:php"],
+        },
+        "remediations": [
+            {"category": "vendor_fix", "url": "https://access.redhat.com/errata/RHSA-2024:1234",
+             "product_ids": ["AppStream-9.4.0.Z.MAIN:php-0:8.0.30-2.el9_4.src"]},
+            {"category": "no_fix_planned", "details": "Out of support scope",
+             "product_ids": ["red_hat_enterprise_linux_8:pki-servlet-engine.src"]},
+        ],
+    }],
+}
+
+
+def test_redhat_linhas():
     n = C("CVE-2024-0001")
     assert sorted(redhat.linhas_doc(VEX)) == sorted([
-        (n, "9", "php", "corrigido", "8.0.30-1.el9_4.src", "RHSA-2024:1234"),
-        (n, "8", "openssl", "corrigido", "1.1.1k-12.el8_10.src", ""),
-        (n, "10", "php", "afetado", "", ""),
+        (n, "9", "php", "c", "0:8.0.30-2.el9_4", "RHSA-2024:1234"),  # a maior versão; EUS fica de fora
+        (n, "8", "openssl", "c", "1:1.1.1k-12.el8_10", ""),
+        (n, "10", "php", "a", "", ""),  # só o .src, sem repetir o binário
+        (n, "8", "pki-servlet-engine", "d", "", ""),  # módulo (toolbox) fora; RHEL 7 fora
     ])
-    buf = io.BytesIO()
-    with tarfile.open(fileobj=buf, mode="w") as tar:
-        dados = json.dumps(VEX).encode()
-        info = tarfile.TarInfo("2024/cve-2024-0001.json")
-        info.size = len(dados)
-        tar.addfile(info, io.BytesIO(dados))
-    arq = tmp_path / "v.tar.zst"
-    arq.write_bytes(zstd.compress(buf.getvalue()))
-    estat = {"documentos": 0, "bytes_descomprimidos": 0, "maior_doc_mb": 0.0, "pulados": 0, "invalidos": 0}
-    assert list(redhat.documentos(arq, estat)) == [VEX]
-    assert estat["documentos"] == 1
+
+
+def test_redhat_incremental(tmp_path, monkeypatch):
+    con = banco.abrir(tmp_path / "s.db")
+    banco.preparar(con, redhat.ESQUEMA)
+    n = C("CVE-2024-0001")
+    con.execute("INSERT INTO rh_estado VALUES(?, '9', 'php', 'a', '', '')", (n,))
+    con.execute("INSERT INTO cursor(fonte, valor) VALUES('redhat.desde', '2026-12-01T00:00:00+00:00')")
+    respostas = {
+        "changes.csv": b'"2024/cve-2024-0001.json","2026-12-02T10:00:00+00:00"\n"2023/cve-2023-0002.json","2026-11-30T00:00:00+00:00"\n',
+        "deletions.csv": b"",
+        "2024/cve-2024-0001.json": json.dumps(VEX).encode(),
+    }
+    monkeypatch.setattr(redhat.rede, "obter", lambda url, **k: respostas[url.removeprefix(redhat.BASE)])
+    r = redhat.atualizar(con, tmp_path)
+    assert r["modo"] == "incremental" and r["documentos"] == 1 and r["alterados"] == 1
+    assert con.execute("SELECT count(*) FROM rh_estado").fetchone()[0] == 4
+    assert banco.ler_cursor(con, "redhat.desde") == "2026-12-02T10:00:00+00:00"
+    assert con.execute("SELECT fonte, cve FROM alterado").fetchall() == [("redhat", n)]
+    assert redhat.atualizar(con, tmp_path)["alterados"] == 0  # nada novo desde o cursor
 
 
 def test_msrc_linhas():
@@ -153,19 +252,30 @@ def test_msrc_linhas():
             {"ProductID": "1", "Value": "Windows Server 2022"},
             {"ProductID": "2", "Value": "Windows Server 2019 (Server Core installation)"},
             {"ProductID": "3", "Value": "Windows 11 Version 24H2 for x64-based Systems"},
+            {"ProductID": "4", "Value": "Windows Server 2022, 23H2 Edition (Server Core installation)"},
         ]},
         "Vulnerability": [{
             "CVE": "CVE-2024-0001",
-            "Threats": [{"Type": 1, "Description": {"Value": "Publicly Disclosed:No;Exploited:Yes;Latest Software Release:Exploitation Detected"}}],
+            "Threats": [{"Type": 1, "Description": {"Value": "Publicly Disclosed:No;Exploited:Yes"}}],
             "Remediations": [
-                {"Description": {"Value": "5044281"}, "ProductID": ["1", "3"], "FixedBuild": "10.0.20348.2762"},
-                {"Description": {"Value": "5044277"}, "ProductID": ["2"]},
+                {"Description": {"Value": "5044281"}, "ProductID": ["1", "3", "4"], "FixedBuild": "10.0.20348.2762",
+                 "SubType": "Security Update"},
+                {"Description": {"Value": "5044277"}, "ProductID": ["2"], "SubType": "Security Update"},
                 {"Description": {"Value": "Release Notes"}, "ProductID": ["1"]},
             ],
         }],
     }
     n = C("CVE-2024-0001")
     assert list(msrc.linhas_doc(doc, "2024-Oct")) == [
-        (n, "2022", "Windows Server 2022", "5044281", "10.0.20348.2762", 1, "2024-Oct"),
-        (n, "2019", "Windows Server 2019 (Server Core installation)", "5044277", "", 1, "2024-Oct"),
+        (n, "2022", "Windows Server 2022", "5044281", "10.0.20348.2762", 1, "2024-Oct", "Security Update"),
+        (n, "2019", "Windows Server 2019 (Server Core installation)", "5044277", "", 1, "2024-Oct", "Security Update"),
+    ]
+
+
+def test_msrc_historico():
+    html = ("<li>October 8, 2024&#x2014;KB5044277 (OS Build 17763.6414)</li>"
+            "<a>KB4601318 (OS Builds 14393.4225 and 14393.4226)</a><b>KB5000001 (OS Build 19045.1)</b>")
+    assert list(msrc.ler_historico(html)) == [
+        ("5044277", "17763", "10.0.17763.6414"), ("4601318", "14393", "10.0.14393.4225"),
+        ("4601318", "14393", "10.0.14393.4226"),
     ]
