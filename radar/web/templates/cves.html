@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% from "_macros.html" import decisao, kev as selo_kev, cvss %}
+{% block titulo %}{{ t('lista.titulo') }} · {{ t('site.nome') }}{% endblock %}
+{% block conteudo %}
+<h1>{{ t('lista.titulo') }}</h1>
+<div class="lista-layout">
+<form class="filtros cartao" method="get" action="/{{ lingua }}/cves" data-filtros>
+  <h2>{{ t('lista.filtros') }}</h2>
+  <label>{{ t('filtro.q') }}<input name="q" type="search" maxlength="200" value="{{ f.get('q') }}"></label>
+  <label>{{ t('filtro.ordem') }}
+    <select name="ordem">{% for o in ordens %}<option value="{{ o }}"{% if f.get('ordem') == o %} selected{% endif %}>{{ t('ordem.' ~ o) }}</option>{% endfor %}</select>
+  </label>
+  <fieldset><legend class="visualmente-oculto">KEV</legend>
+    <label class="caixa"><input type="checkbox" name="kev" value="1"{% if f.get('kev') %} checked{% endif %}> {{ t('filtro.kev') }}</label>
+    <label class="caixa"><input type="checkbox" name="ransomware" value="1"{% if f.get('ransomware') %} checked{% endif %}> {{ t('filtro.ransomware') }}</label>
+  </fieldset>
+  <label>{{ t('filtro.decisao') }}
+    <select name="decisao"><option value="">{{ t('filtro.qualquer') }}</option>
+    {% for d in decisoes %}<option value="{{ d }}"{% if f.get('decisao') == d %} selected{% endif %}>{{ t('decisao.' ~ d) }}</option>{% endfor %}</select>
+  </label>
+  <div class="par">
+    <label>{{ t('filtro.cvss') }}<input name="cvss" type="number" min="0" max="10" step="0.1" inputmode="decimal" value="{{ f.get('cvss') }}"></label>
+    <label>{{ t('filtro.epss') }}<input name="epss" type="number" min="0" max="1" step="0.01" inputmode="decimal" value="{{ f.get('epss') }}"></label>
+  </div>
+  <div class="par">
+    <label>{{ t('filtro.desde') }}<input name="desde" type="date" value="{{ f.get('desde') }}"></label>
+    <label>{{ t('filtro.ate') }}<input name="ate" type="date" value="{{ f.get('ate') }}"></label>
+  </div>
+  <label>{{ t('filtro.produto') }}<input name="produto" maxlength="161" placeholder="apache:http_server" value="{{ f.get('produto') }}"></label>
+  <label>{{ t('filtro.cwe') }}<input name="cwe" maxlength="9" placeholder="CWE-79" value="{{ f.get('cwe') }}"></label>
+  <label class="caixa"><input type="checkbox" name="rejeitados" value="1"{% if f.get('rejeitados') %} checked{% endif %}> {{ t('filtro.rejeitados') }}</label>
+  <div class="acoes"><button type="submit">{{ t('lista.aplicar') }}</button> <a href="/{{ lingua }}/cves">{{ t('lista.limpar') }}</a></div>
+</form>
+
+<section class="resultados" aria-live="polite">
+  <p class="total">{% if r.total_mais %}{{ t('lista.total_mais', n=r.total|milhar(lingua)) }}{% else %}{{ t('lista.total', n=r.total|milhar(lingua)) }}{% endif %}</p>
+  {% if r.itens %}
+  <ol class="lista-cve grande">
+  {% for c in r.itens %}
+    <li>
+      <div class="linha-topo">
+        <a class="id" href="/{{ lingua }}/cve/{{ c.id }}">{{ c.id }}</a>
+        {{ cvss(c.cvss, c.severidade, lingua) }}
+        {{ decisao(c.decisao, t) }}
+        {{ selo_kev(c, t) }}
+        {% if c.status == 'Rejected' %}<span class="selo">{{ t('status.Rejected') }}</span>{% endif %}
+        <span class="data">{{ c.publicado|data(lingua) }}</span>
+      </div>
+      <p class="resumo" lang="en">{{ c.descricao|truncate(320) }}</p>
+      <div class="metricas"><span>EPSS {{ c.epss|pct(lingua) }}</span>{% if c.kev_data %}<span>KEV {{ c.kev_data|data(lingua) }}</span>{% endif %}</div>
+    </li>
+  {% endfor %}
+  </ol>
+  <nav class="paginas" aria-label="páginas">
+    {% if f.get('depois') %}<a href="/{{ lingua }}/cves{% if f.sem() %}?{{ f.sem() }}{% endif %}">← {{ t('lista.primeira') }}</a>{% endif %}
+    {% if r.proxima %}<a rel="next" href="/{{ lingua }}/cves?{{ f.sem(depois=r.proxima) }}">{{ t('lista.proxima') }} →</a>{% endif %}
+  </nav>
+  {% else %}
+  <p class="vazio">{{ t('lista.vazia') }}</p>
+  {% endif %}
+</section>
+</div>
+{% endblock %}

@@ -37,12 +37,3 @@ def test_prioridade_ordena_decisao_antes_de_epss():
     alta = publicar.prioridade("agir_agora", False, 0.0, 0.0)
     baixa = publicar.prioridade("agir_em_breve", True, 1.0, 10.0)
     assert alta > baixa
-
-
-def test_codigo_debian():
-    assert publicar.codigo_debian("resolved", "medium", "1.2-1", "") == "c"
-    assert publicar.codigo_debian("resolved", "", "0", "") == "n"
-    assert publicar.codigo_debian("open", "unimportant", "", "") == "n"
-    assert publicar.codigo_debian("undetermined", "", "", "") == "t"
-    assert publicar.codigo_debian("open", "low", "", "Minor issue") == "d"
-    assert publicar.codigo_debian("open", "high", "", "") == "a"

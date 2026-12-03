@@ -71,6 +71,19 @@ def atualizar(con, downloads: Path) -> dict:
             f"SELECT 'kev', cve FROM (SELECT {COLUNAS} FROM kev_novo EXCEPT SELECT {COLUNAS} FROM kev) "
             "UNION SELECT 'kev', cve FROM kev WHERE cve NOT IN (SELECT cve FROM kev_novo)"
         ).rowcount
+        if atual:  # na primeira carga não há "novidade"
+            con.execute(
+                "INSERT INTO evento_pendente(fonte, tipo, cve, detalhe) SELECT 'kev', 'kev_entrou', cve, adicionado "
+                "FROM kev_novo WHERE cve NOT IN (SELECT cve FROM kev)"
+            )
+            con.execute(
+                "INSERT INTO evento_pendente(fonte, tipo, cve) SELECT 'kev', 'kev_saiu', cve FROM kev "
+                "WHERE cve NOT IN (SELECT cve FROM kev_novo)"
+            )
+            con.execute(
+                "INSERT INTO evento_pendente(fonte, tipo, cve) SELECT 'kev', 'ransomware', n.cve FROM kev_novo n "
+                "JOIN kev v USING(cve) WHERE n.ransomware = 'Known' AND v.ransomware != 'Known'"
+            )
         con.execute("DELETE FROM kev")
         con.execute(f"INSERT INTO kev({COLUNAS}) SELECT {COLUNAS} FROM kev_novo")
         con.execute("DROP TABLE kev_novo")

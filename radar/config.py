@@ -5,15 +5,28 @@ from pathlib import Path
 
 DADOS = Path(os.environ.get("RADAR_DADOS", "/data"))
 FONTES_DB = Path(os.environ.get("RADAR_FONTES_DB", DADOS / "src" / "sources.db"))
+SERVE = DADOS / "serve"              # gen-N/serve.db e o link "atual"
+ESTADO_DB = DADOS / "state" / "state.db"
+CTL = DADOS / "ctl"                  # pedido de atualização, pulso do coletor, trava
 DOWNLOADS = DADOS / "downloads"
 MEDICOES = DADOS / "medicoes.jsonl"
 SEGREDOS = Path(os.environ.get("RADAR_SEGREDOS", "/run/secrets"))
 AGENTE = "radar/2 (+https://github.com/edcarllos/radar)"
+BUILD = os.environ.get("RADAR_BUILD", "dev")
 
 
 def segredo(nome: str) -> str | None:
     """Lê um segredo montado como arquivo (Docker secrets). Nunca vem de variável de ambiente."""
     try:
         return (SEGREDOS / nome).read_text(encoding="utf-8").strip() or None
+    except OSError:
+        return None
+
+
+def serve_atual() -> Path | None:
+    """Banco publicado em uso (o link "atual" aponta para a geração mais recente)."""
+    link = SERVE / "atual"
+    try:
+        return (SERVE / os.readlink(link)) / "serve.db"
     except OSError:
         return None

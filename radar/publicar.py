@@ -1,11 +1,13 @@
 """Monta o serve.db (o banco que o site lê) a partir dos dados das fontes.
 
-Fase 0: reconstrução completa, para medir tamanho e tempo e rodar as consultas típicas.
-A fase 1 acrescenta a publicação incremental (só os CVEs em `alterado`, numa transação).
+Cada publicação monta uma geração nova e completa (`serve/gen-N/serve.db`) e troca o link `serve/atual`
+de forma atômica. A geração publicada nunca é alterada: o site abre o banco como imutável, só leitura,
+e quem está lendo nunca vê uma mistura de coletas. Na medição da fase 0, a montagem completa levou 85 s.
 """
 
-import contextlib
 import json
+import os
+import shutil
 import sqlite3
 import time
 from compression import zstd
@@ -41,32 +43,36 @@ CREATE TABLE cve(
   prio INTEGER NOT NULL,
   cwe TEXT
 );
-CREATE TABLE produto(id INTEGER PRIMARY KEY, fornecedor TEXT NOT NULL, nome TEXT NOT NULL, UNIQUE(fornecedor, nome));
+CREATE TABLE produto(id INTEGER PRIMARY KEY, fornecedor TEXT NOT NULL, nome TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0,
+  UNIQUE(fornecedor, nome));
 CREATE TABLE cve_produto(produto INTEGER NOT NULL, cve INTEGER NOT NULL, PRIMARY KEY(produto, cve)) WITHOUT ROWID;
-CREATE TABLE cve_cwe(cwe TEXT NOT NULL, cve INTEGER NOT NULL, PRIMARY KEY(cwe, cve)) WITHOUT ROWID;
-CREATE TABLE correcao(
-  cve INTEGER NOT NULL,
-  release TEXT NOT NULL,
-  pacote TEXT NOT NULL,
-  codigo TEXT NOT NULL,   -- c corrigido, p só Ubuntu Pro, a sem correção, d adiado, t em triagem, n não afetado
-  versao TEXT NOT NULL,
-  PRIMARY KEY(cve, release, pacote)
-) WITHOUT ROWID;
+CREATE TABLE cve_cwe(cwe TEXT NOT NULL, publicado TEXT NOT NULL, cve INTEGER NOT NULL,
+  PRIMARY KEY(cwe, publicado, cve)) WITHOUT ROWID;
+CREATE TABLE kev(
+  cve INTEGER PRIMARY KEY, fornecedor TEXT NOT NULL, produto TEXT NOT NULL, nome TEXT NOT NULL,
+  descricao TEXT NOT NULL, adicionado TEXT NOT NULL, prazo TEXT NOT NULL, ransomware TEXT NOT NULL,
+  acao TEXT NOT NULL, notas TEXT NOT NULL, cwes TEXT NOT NULL
+);
 CREATE TABLE nvd_blob(cve INTEGER PRIMARY KEY, dados BLOB NOT NULL);
 CREATE VIRTUAL TABLE cve_fts USING fts5(
   texto, content='', contentless_delete=1, tokenize='unicode61 remove_diacritics 2', prefix='3'
 );
+CREATE TABLE evento(id INTEGER PRIMARY KEY, quando TEXT NOT NULL, fonte TEXT NOT NULL, tipo TEXT NOT NULL,
+  cve INTEGER NOT NULL, detalhe TEXT NOT NULL);
+CREATE TABLE fonte(nome TEXT PRIMARY KEY, ultima_tentativa TEXT, ultimo_ok TEXT, erro TEXT, info TEXT NOT NULL);
+CREATE TABLE contagem(chave TEXT PRIMARY KEY, n INTEGER NOT NULL);
 CREATE TABLE meta(chave TEXT PRIMARY KEY, valor TEXT NOT NULL);
 """
 
 INDICES = """
 CREATE INDEX cve_prio ON cve(prio DESC, cve DESC);
 CREATE INDEX cve_pub ON cve(publicado DESC, cve DESC);
-CREATE INDEX cve_epss ON cve(epss DESC, cve DESC);
-CREATE INDEX cve_cvss ON cve(cvss DESC, cve DESC);
+CREATE INDEX cve_epss ON cve(epss DESC, cve DESC) WHERE epss IS NOT NULL;
+CREATE INDEX cve_cvss ON cve(cvss DESC, cve DESC) WHERE cvss IS NOT NULL;
 CREATE INDEX cve_kev ON cve(kev_data DESC, cve DESC) WHERE kev = 1;
 CREATE INDEX cve_produto_cve ON cve_produto(cve);
-CREATE INDEX correcao_rel ON correcao(release, codigo, cve);
+CREATE INDEX evento_quando ON evento(quando DESC);
+CREATE INDEX evento_cve ON evento(cve);
 """
 
 
@@ -156,36 +162,46 @@ def cwes(r: dict) -> list[str]:
     return out
 
 
-CODIGO_DEB = {"resolved": "c", "undetermined": "t"}
+DIAS_EVENTOS = 90
+GERACOES_GUARDADAS = 2
 
 
-def codigo_debian(status: str, urgencia: str, versao: str, nodsa: str) -> str:
-    if status == "resolved":
-        return "n" if versao in ("", "0") else "c"
-    if urgencia == "unimportant":
-        return "n"
-    if status == "undetermined":
-        return "t"
-    if nodsa or urgencia == "end-of-life":
-        return "d"
-    return "a"
+def _nova_geracao(serve_dir: Path) -> tuple[int, Path]:
+    serve_dir.mkdir(parents=True, exist_ok=True)
+    nums = [int(p.name[4:]) for p in serve_dir.glob("gen-*") if p.name[4:].isdigit()]
+    n = max(nums, default=0) + 1
+    pasta = serve_dir / f"gen-{n}"
+    if pasta.exists():
+        shutil.rmtree(pasta)
+    pasta.mkdir()
+    return n, pasta
 
 
-def reconstruir(serve: Path, nvd_db: Path, fontes_db: Path, log=print) -> dict:
+def _trocar_atual(serve_dir: Path, n: int) -> None:
+    """Troca atômica do link "atual" para gen-N e apaga as gerações antigas (fica a anterior)."""
+    tmp = serve_dir / f".atual-{n}"
+    tmp.unlink(missing_ok=True)
+    os.symlink(f"gen-{n}", tmp)
+    os.replace(tmp, serve_dir / "atual")
+    nums = sorted((int(p.name[4:]) for p in serve_dir.glob("gen-*") if p.name[4:].isdigit()), reverse=True)
+    for velho in nums[GERACOES_GUARDADAS:]:
+        shutil.rmtree(serve_dir / f"gen-{velho}", ignore_errors=True)
+
+
+def montar(destino: Path, fontes_db: Path, estado_db: Path | None, coleta: int, log=print) -> dict:
+    """Monta um serve.db completo em `destino` a partir das fontes. Não mexe no que está publicado."""
     t0 = time.monotonic()
-    novo = serve.with_name(serve.name + ".novo")
-    for p in novo.parent.glob(novo.name + "*"):
-        p.unlink()
-    con = sqlite3.connect(novo, autocommit=True)
+    con = sqlite3.connect(destino, autocommit=True)
     con.execute("PRAGMA journal_mode=OFF")
     con.execute("PRAGMA synchronous=OFF")
     con.execute("PRAGMA cache_size=-64000")
     con.executescript(ESQUEMA)
-    nvd = banco.abrir(nvd_db, leitura=True)
     src = banco.abrir(fontes_db, leitura=True)
-    kev = {n: (d, r) for n, d, r in src.execute("SELECT cve, adicionado, ransomware FROM kev")}
-    epss = {n: (e, p) for n, e, p in src.execute("SELECT cve, nota, percentil FROM epss")}
+    tem = {r[0] for r in src.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    kev = {n: (d, r) for n, d, r in src.execute("SELECT cve, adicionado, ransomware FROM kev")} if "kev" in tem else {}
+    epss = {n: (e, p) for n, e, p in src.execute("SELECT cve, nota, percentil FROM epss")} if "epss" in tem else {}
     ids_produto: dict[tuple[str, str], int] = {}
+    uso_produto: dict[int, int] = {}
     con.execute("BEGIN")
     n = 0
     lote_cve, lote_prod, lote_cwe, lote_fts, lote_blob = [], [], [], [], []
@@ -193,13 +209,14 @@ def reconstruir(serve: Path, nvd_db: Path, fontes_db: Path, log=print) -> dict:
     def descarregar():
         con.executemany(f"INSERT INTO cve VALUES({','.join('?' * 22)})", lote_cve)
         con.executemany("INSERT OR IGNORE INTO cve_produto VALUES(?,?)", lote_prod)
-        con.executemany("INSERT OR IGNORE INTO cve_cwe VALUES(?,?)", lote_cwe)
+        con.executemany("INSERT OR IGNORE INTO cve_cwe VALUES(?,?,?)", lote_cwe)
         con.executemany("INSERT INTO cve_fts(rowid, texto) VALUES(?,?)", lote_fts)
         con.executemany("INSERT INTO nvd_blob VALUES(?,?)", lote_blob)
         for x in (lote_cve, lote_prod, lote_cwe, lote_fts, lote_blob):
             x.clear()
 
-    for num, pub, mod, status, blob in nvd.execute("SELECT cve, publicado, modificado, status, dados FROM nvd_cve"):
+    linhas = src.execute("SELECT cve, publicado, modificado, status, dados FROM nvd_cve") if "nvd_cve" in tem else []
+    for num, pub, mod, status, blob in linhas:
         r = json.loads(zstd.decompress(blob))
         m = r.get("metrics") or {}
         desc = next((d.get("value", "") for d in r.get("descriptions") or [] if d.get("lang") == "en"), "")
@@ -223,8 +240,10 @@ def reconstruir(serve: Path, nvd_db: Path, fontes_db: Path, log=print) -> dict:
         for p in prods:
             if p not in ids_produto:
                 ids_produto[p] = len(ids_produto) + 1
-            lote_prod.append((ids_produto[p], num))
-        lote_cwe.extend((w, num) for w in ws)
+            pid = ids_produto[p]
+            uso_produto[pid] = uso_produto.get(pid, 0) + 1
+            lote_prod.append((pid, num))
+        lote_cwe.extend((w, pub[:10], num) for w in ws)
         lote_fts.append((num, desc + " " + " ".join(f"{a} {b}".replace("_", " ") for a, b in prods)))
         lote_blob.append((num, blob))
         n += 1
@@ -233,27 +252,49 @@ def reconstruir(serve: Path, nvd_db: Path, fontes_db: Path, log=print) -> dict:
             if n % 100_000 == 0:
                 log(f"publicar: {n} CVEs")
     descarregar()
-    con.executemany("INSERT INTO produto VALUES(?,?,?)", ((i, a, b) for (a, b), i in ids_produto.items()))
-    linhas_deb = (
-        (cve_, rel, pkg, codigo_debian(st, urg, ver, nodsa), ver)
-        for cve_, rel, pkg, st, urg, ver, nodsa in src.execute("SELECT * FROM deb_estado")
-    )
-    con.executemany("INSERT OR IGNORE INTO correcao VALUES(?,?,?,?,?)", linhas_deb)
-    with contextlib.suppress(sqlite3.OperationalError):  # Ubuntu ainda não coletado
+    con.executemany("INSERT INTO produto VALUES(?,?,?,?)",
+                    ((i, a, b, uso_produto.get(i, 0)) for (a, b), i in ids_produto.items()))
+    if "kev" in tem:
+        con.executemany(f"INSERT INTO kev VALUES({','.join('?' * 11)})", src.execute("SELECT * FROM kev"))
+    if estado_db and estado_db.exists():
+        est = banco.abrir(estado_db, leitura=True)
         con.executemany(
-            "INSERT OR IGNORE INTO correcao VALUES(?,?,?,?,?)",
-            ((c, rel, pkg, {"k": "c"}.get(est, est), ver)
-             for c, rel, pkg, est, ver, _ in src.execute("SELECT * FROM ubu_oval")),
+            "INSERT INTO evento VALUES(?,?,?,?,?,?)",
+            est.execute("SELECT id, quando, fonte, tipo, cve, detalhe FROM evento WHERE quando >= "
+                        f"strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-{DIAS_EVENTOS} days')"),
         )
+        con.executemany("INSERT INTO fonte VALUES(?,?,?,?,?)",
+                        est.execute("SELECT nome, ultima_tentativa, ultimo_ok, erro, info FROM fonte"))
+        est.close()
+    con.executemany("INSERT INTO contagem VALUES(?, ?)", [
+        ("cves", n),
+        ("kev", con.execute("SELECT count(*) FROM cve WHERE kev=1").fetchone()[0]),
+        ("rejeitados", con.execute("SELECT count(*) FROM cve WHERE status='Rejected'").fetchone()[0]),
+        ("produtos", len(ids_produto)),
+    ])
+    agora = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    con.executemany("INSERT INTO meta VALUES(?, ?)", [
+        ("coleta", str(coleta)), ("gerado_em", agora), ("esquema", "1"),
+        ("epss_modelo", banco.ler_cursor(src, "epss.modelo") or "") if "cursor" in tem else ("epss_modelo", ""),
+    ])
     con.execute("COMMIT")
+    src.close()
     t_carga = time.monotonic() - t0
     con.executescript(INDICES)
     con.execute("INSERT INTO cve_fts(cve_fts) VALUES('optimize')")
     con.execute("ANALYZE")
-    con.execute("INSERT INTO meta VALUES('coleta', '1'), ('esquema', '0')")
-    livres = con.execute("PRAGMA freelist_count").fetchone()[0]
     con.close()
-    novo.replace(serve)
     return {"cves": n, "produtos": len(ids_produto), "segundos_carga": round(t_carga, 1),
-            "segundos_total": round(time.monotonic() - t0, 1), "serve_mb": round(serve.stat().st_size / 2**20, 1),
-            "paginas_livres": livres}
+            "segundos_total": round(time.monotonic() - t0, 1), "serve_mb": round(destino.stat().st_size / 2**20, 1)}
+
+
+def publicar(serve_dir: Path, fontes_db: Path, estado_db: Path | None, coleta: int, log=print) -> dict:
+    """Monta uma geração nova e troca o link "atual" para ela. Se a montagem falhar, nada muda no ar."""
+    n, pasta = _nova_geracao(serve_dir)
+    try:
+        r = montar(pasta / "serve.db", fontes_db, estado_db, coleta, log)
+    except BaseException:
+        shutil.rmtree(pasta, ignore_errors=True)
+        raise
+    _trocar_atual(serve_dir, n)
+    return {"geracao": n, **r}

@@ -1,0 +1,9 @@
+{% macro decisao(codigo, t, curta=false) -%}
+<span class="selo decisao-{{ codigo }}">{{ t('decisao.' ~ codigo) }}{% if not curta %} · {{ prazos[codigo] }}d{% endif %}</span>
+{%- endmacro %}
+{% macro kev(c, t) -%}
+{% if c.kev %}<span class="selo selo-kev" title="{{ t('cve.kev') }}">KEV{% if c.ransomware %} · ransomware{% endif %}</span>{% endif %}
+{%- endmacro %}
+{% macro cvss(nota, sev, lingua) -%}
+{% if nota is not none %}<span class="nota sev-{{ (sev or '')|lower }}">{{ nota|numero(1, lingua) }}</span>{% else %}<span class="nota sev-">–</span>{% endif %}
+{%- endmacro %}

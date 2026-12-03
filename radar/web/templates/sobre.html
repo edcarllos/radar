@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block titulo %}{{ t('sobre.titulo') }} · {{ t('site.nome') }}{% endblock %}
+{% block conteudo %}
+<article class="texto">
+<h1>{{ t('sobre.titulo') }}</h1>
+<p>O Radar de Vulnerabilidades é um projeto comunitário e gratuito. Ele junta, para cada CVE da NVD, o catálogo KEV da CISA, a probabilidade de exploração (EPSS) e uma decisão com prazo sugerido pelo método SSVC, pensando na TI de instituições públicas de ensino e pesquisa.</p>
+<h2>Privacidade</h2>
+<ul>
+<li>O site não usa cookies, contas, formulários de cadastro, analytics nem scripts, fontes ou imagens de terceiros.</li>
+<li>Os registros de acesso guardam só hora, caminho (sem os parâmetros da busca), status e duração. Não guardam IP nem navegador.</li>
+<li>A escolha de tema fica no armazenamento do seu navegador, neste aparelho, e nunca é enviada ao servidor.</li>
+<li>O site é entregue pela Cloudflare, que recebe o endereço IP de quem acessa para entregar as páginas. Veja a <a href="https://www.cloudflare.com/privacypolicy/" rel="noopener">política de privacidade da Cloudflare</a>.</li>
+<li>O Radar nunca pede que a instituição informe os sistemas que usa.</li>
+</ul>
+<h2>Prazos e normas</h2>
+<p>Os prazos de 1, 7, 30 e 90 dias são sugestão do Radar pelo método SSVC. As referências oficiais são o PPSI (controle 7.7: correção no ciclo mensal ou menor) e, para órgãos federais, o Decreto 10.748/2021, art. 12, IX. O prazo do catálogo KEV é da CISA, para órgãos dos EUA, e aparece só como referência.</p>
+<h2>Fontes</h2>
+<ul>
+<li><a href="https://nvd.nist.gov/" rel="noopener">NVD (NIST)</a>: descrição, notas CVSS, CWE, produtos e referências. <span lang="en">This product uses the NVD API but is not endorsed or certified by the NVD.</span></li>
+<li><a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog" rel="noopener">CISA KEV</a>: catálogo de vulnerabilidades exploradas, em domínio público (CC0). A avaliação SSVC da CISA chega pelos registros da NVD.</li>
+<li><a href="https://www.first.org/epss" rel="noopener">FIRST EPSS</a>: probabilidade de exploração nos próximos 30 dias.</li>
+</ul>
+<p>Código sob licença MIT em <a href="https://github.com/edcarllos/radar" rel="noopener">github.com/edcarllos/radar</a>.</p>
+</article>
+{% endblock %}

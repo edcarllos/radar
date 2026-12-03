@@ -41,6 +41,16 @@ CREATE TABLE IF NOT EXISTS cursor(
   valor TEXT NOT NULL,
   atualizado TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
 );
+-- Eventos notáveis desde a última publicação (entrou no KEV, EPSS subiu de faixa...); a publicação
+-- copia para o state.db e apaga.
+CREATE TABLE IF NOT EXISTS evento_pendente(
+  id INTEGER PRIMARY KEY,
+  fonte TEXT NOT NULL,
+  tipo TEXT NOT NULL,
+  cve INTEGER NOT NULL,
+  detalhe TEXT NOT NULL DEFAULT '',
+  quando TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
 -- CVEs alterados por fonte desde a última publicação (a publicação consome e apaga).
 CREATE TABLE IF NOT EXISTS alterado(
   fonte TEXT NOT NULL,
