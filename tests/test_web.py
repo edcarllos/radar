@@ -1,5 +1,6 @@
 import io
 import json
+from datetime import date
 
 import pytest
 
@@ -35,8 +36,35 @@ def app(tmp_path, monkeypatch):
         ])
         return {}
 
+    def fonte_curadoria(con, _d):
+        from radar import banco
+        from radar.fontes import curadoria
+        banco.preparar(con, curadoria.ESQUEMA)
+        itens_json = {"tecnologias": {"openssl": "OpenSSL"}, "itens": [{
+            "id": "openssl-2026-01", "titulo": "OpenSSL: execução remota", "tecnologia": "openssl", "tipo": "pacote",
+            "situacao": "urgente", "publicado_em": "2026-11-20", "cves": ["CVE-2024-0001"],
+            "resumo": "Falha grave no OpenSSL.", "fontes": {"deb12": ["openssl"]},
+            "mitigacao": ["Atualizar o pacote"], "como_verificar": "dpkg -l openssl"}]}
+        with banco.transacao(con):
+            for nome, d in (("itens.json", itens_json), ("criticidade.json", {"padrao": "alta"}),
+                            ("categorias-kev.json", {})):
+                con.execute("INSERT OR REPLACE INTO curadoria VALUES(?,?,?,?)", (nome, json.dumps(d), "-", "-"))
+            con.execute("INSERT OR IGNORE INTO alterado(fonte, cve) VALUES('curadoria', 0)")
+        return {}
+
+    def fonte_nacionais(con, _d):
+        from radar import banco
+        from radar.fontes import nacionais
+        banco.preparar(con, nacionais.ESQUEMA)
+        with banco.transacao(con):
+            nacionais._gravar(con, {"url": "https://www.gov.br/gsi/alerta-1", "fonte": "CTIR Gov",
+                                    "data": date.today().isoformat(), "titulo": "Alerta OpenSSL",
+                                    "cves": ["CVE-2024-0001"]}, "n/a", "-")
+        return {}
+
     c = coletor.Coletor(tmp_path, {"nvd": fonte_nvd(regs), "kev": fonte_kev(["CVE-2024-0001"]),
-                                   "debian": fonte_debian})
+                                   "debian": fonte_debian, "curadoria": fonte_curadoria,
+                                   "nacionais": fonte_nacionais})
     c.coletar("inicial")
     monkeypatch.setattr(config, "SERVE", tmp_path / "serve")
     monkeypatch.setattr(config, "CTL", tmp_path / "ctl")
@@ -44,7 +72,8 @@ def app(tmp_path, monkeypatch):
 
 
 def test_paginas_basicas_e_cabecalhos(app):
-    for caminho in ("/pt/", "/pt/cves", "/pt/cve/CVE-2024-0001", "/pt/sobre"):
+    for caminho in ("/pt/", "/pt/cves", "/pt/cve/CVE-2024-0001", "/pt/sobre", "/pt/itens", "/pt/alertas",
+                    "/pt/fontes", "/pt/item/openssl-2026-01"):
         s, cab, corpo = chamar(app, caminho)
         assert s == 200, caminho
         assert "default-src 'self'" in cab["content-security-policy"]
@@ -152,3 +181,41 @@ def test_correcao_por_distro(app):
     assert chamar(app, "/api/v1/cves", "distro=deb11")[0] == 400
     assert chamar(app, "/pt/cves", "situacao=talvez")[0] == 400
     assert chamar(app, "/pt/cves", "distro=deb12&situacao=corrigido")[0] == 200
+
+
+def test_itens_alertas_e_fontes(app):
+    d = json.loads(chamar(app, "/api/v1/itens")[2])
+    assert [x["id"] for x in d["itens"]] == ["openssl-2026-01"]
+    x = d["itens"][0]
+    # KEV no CVE: o item vira explorado; missão do item vem de criticidade.json (padrão "alta")
+    assert x["situacao"] == "explorado" and x["decisao"]["missao"] == "alta"
+    i = json.loads(chamar(app, "/api/v1/item/openssl-2026-01")[2])
+    assert i["decisao"]["rotulo"] == "sugestão do Radar" and "revisao" not in i
+    assert [a["url"] for a in i["alertas_nacionais"]] == ["https://www.gov.br/gsi/alerta-1"]
+    assert chamar(app, "/api/v1/item/nada")[0] == 404 and chamar(app, "/pt/item/nada")[0] == 404
+    _, _, corpo = chamar(app, "/pt/item/openssl-2026-01")
+    html = corpo.decode()
+    assert "OpenSSL: execução remota" in html and "Debian 12 (bookworm)" in html and "sugestão do Radar" in html
+    assert "dpkg -l openssl" in html
+    # filtros fechados e URL canônica
+    assert chamar(app, "/pt/itens", "situacao=talvez")[0] == 400
+    assert chamar(app, "/pt/itens", "tecnologia=nada")[0] == 400
+    s, cab, _ = chamar(app, "/pt/itens", "tecnologia=openssl&situacao=explorado")
+    assert s == 301 and cab["location"] == "/pt/itens?situacao=explorado&tecnologia=openssl"
+    assert "openssl-2026-01" in chamar(app, "/pt/itens", "situacao=explorado")[2].decode()
+    assert "openssl-2026-01" not in chamar(app, "/pt/itens", "situacao=urgente")[2].decode()
+    # alertas: só título, data, CVEs e link
+    a = json.loads(chamar(app, "/api/v1/alertas", "fonte=ctir")[2])["alertas"]
+    assert a == [{"url": "https://www.gov.br/gsi/alerta-1", "fonte": "CTIR Gov", "data": date.today().isoformat(),
+                  "titulo": "Alerta OpenSSL", "cves": ["CVE-2024-0001"], "assinatura": "n/a"}]
+    assert json.loads(chamar(app, "/api/v1/alertas", "fonte=cais")[2])["alertas"] == []
+    assert chamar(app, "/pt/alertas", "fonte=x")[0] == 400
+    # contexto na página do CVE e na Hoje
+    c = json.loads(chamar(app, "/api/v1/cve/CVE-2024-0001")[2])
+    assert [x["id"] for x in c["itens"]] == ["openssl-2026-01"] and c["alertas"][0]["fonte"] == "CTIR Gov"
+    assert c["decisao"]["missao"] == "alta"
+    hoje = chamar(app, "/pt/")[2].decode()
+    assert "/pt/item/openssl-2026-01" in hoje and "Alerta OpenSSL" in hoje
+    # fontes: as que rodaram estão em dia, as que nunca rodaram aparecem sem coleta
+    f = chamar(app, "/pt/fontes")[2].decode()
+    assert "Em dia" in f and "Sem coleta ainda" in f and "CC0 1.0" in f

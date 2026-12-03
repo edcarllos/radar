@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% from "_macros.html" import decisao, situacao, linha_estado %}
+{% block titulo %}{{ i.titulo }} · {{ t('site.nome') }}{% endblock %}
+{% block conteudo %}
+<article class="cve item">
+<header class="cve-topo">
+  <p class="sutil"><a href="/{{ lingua }}/itens">{{ t('itens.titulo') }}</a> · {{ tecnologias.get(i.tecnologia, i.tecnologia) }}</p>
+  <h1 lang="pt-BR">{{ i.titulo }}</h1>
+  <div class="selos">
+    {{ situacao(i.situacao, t) }}
+    {% if i.decisao.codigo != 'nao_se_aplica' %}{{ decisao(i.decisao.codigo, t) }}{% endif %}
+    {% if i.kev %}<span class="selo selo-kev">KEV{% if i.ransomware %} · ransomware{% endif %}</span>{% endif %}
+  </div>
+  <p class="sutil">{{ t('item.datas', pub=i.publicado_em|data(lingua), visto=i.coletado_em|data(lingua), atu=i.atualizado_em|data(lingua)) }}</p>
+  {% if lingua != 'pt' %}<p class="sutil">{{ t('item.so_pt') }}</p>{% endif %}
+</header>
+
+<section class="cartao" lang="pt-BR">
+  <h2>{{ t('item.resumo') }}</h2>
+  <p>{{ i.resumo }}</p>
+  {% if i.exploracao %}<h3>{{ t('item.exploracao') }}</h3><p>{{ i.exploracao }}</p>{% endif %}
+  {% if i.afetadas %}<h3>{{ t('item.afetadas') }}</h3><p>{{ i.afetadas }}</p>{% endif %}
+  {% if i.softwares %}<h3>{{ t('item.softwares') }}</h3><ul>{% for s in i.softwares %}<li>{{ s }}</li>{% endfor %}</ul>{% endif %}
+</section>
+
+<div class="grade-cve">
+<section class="cartao">
+  <h2>{{ t('decisao.rotulo') }}</h2>
+  {% if i.decisao.codigo == 'nao_se_aplica' %}
+  <p>{{ t('item.nao_se_aplica') }}</p>
+  {% else %}
+  <p>{{ decisao(i.decisao.codigo, t, curta=true) }} <strong>{{ t('item.vence', data=i.decisao.vence_em|data(lingua)) }}</strong></p>
+  {% endif %}
+  <dl class="pares">
+    <dt>{{ t('item.referencia') }}</dt><dd>{{ i.decisao.referencia|data(lingua) }}</dd>
+    <dt>{{ t('ssvc.exploracao') }}</dt><dd>{{ t('ssvc.' ~ i.decisao.exploracao) }}</dd>
+    <dt>{{ t('ssvc.automatizavel') }}</dt><dd>{{ t('sim') if i.decisao.automatizavel else t('nao') }}</dd>
+    <dt>{{ t('ssvc.impacto') }}</dt><dd>{{ t('sim') if i.decisao.impacto_total else t('nao') }}</dd>
+    <dt>{{ t('item.missao') }}</dt><dd>{{ t('missao.' ~ i.decisao.missao) }}</dd>
+    <dt>{{ t('cve.fonte') }}</dt><dd>{{ i.decisao.fontes|join('; ') }}</dd>
+  </dl>
+  <p class="sutil">{{ t('item.decisao_explica') }}</p>
+</section>
+
+<section class="cartao">
+  <h2>{{ t('item.pontuacao') }}</h2>
+  <dl class="pares">
+    <dt>{{ t('col.cvss') }}</dt><dd>{% if i.pontuacao.valor is not none %}{{ i.pontuacao.valor|numero(1, lingua) }}{% if i.pontuacao.versao %} (CVSS {{ i.pontuacao.versao }}, {{ i.pontuacao.fonte }}{% if i.pontuacao.cve %}, {{ i.pontuacao.cve }}{% endif %}){% endif %}{% elif i.pontuacao.rotulo %}{{ i.pontuacao.rotulo }}{% if i.pontuacao.fonte %} ({{ i.pontuacao.fonte }}){% endif %}{% else %}–{% endif %}</dd>
+    <dt>{{ t('col.epss') }}</dt><dd>{% if i.pontuacao.epss is not none %}{{ i.pontuacao.epss|pct(lingua) }} ({{ i.pontuacao.epss_cve }}){% else %}–{% endif %}</dd>
+    {% if i.pontuacao.prioridade_ubuntu %}<dt>{{ t('item.prioridade_ubuntu') }}</dt><dd lang="en">{{ i.pontuacao.prioridade_ubuntu }}</dd>{% endif %}
+    <dt>{{ t('cve.kev') }}</dt><dd>{% if i.kev_cves %}{{ t('item.kev_texto', n=i.kev_cves|length, data=i.kev|data(lingua)) }}{% if i.kev_prazo %} · {{ t('cve.kev_prazo', data=i.kev_prazo|data(lingua)) }}{% endif %}{% elif i.kev %}{{ i.kev|data(lingua) }}{% else %}{{ t('nao') }}{% endif %}</dd>
+  </dl>
+  {% if i.app %}
+  <h3>{{ t('item.versoes_minimas') }}</h3>
+  <p>{% if i.app.minimos %}{{ i.app.minimos|join(', ') }}{% else %}{{ t('item.sem_minimos') }}{% endif %}{% if i.app.derivado %} <span class="sutil">({{ t('item.derivado') }})</span>{% endif %}</p>
+  {% endif %}
+  {% if i.upstream_minimos %}<h3>{{ t('item.upstream') }}</h3><p>{{ i.upstream_minimos|join(', ') }}</p>{% endif %}
+  {% if i.plugins %}<h3>{{ t('item.plugins') }}</h3><ul>{% for pl in i.plugins %}<li><code>{{ pl.componente }}</code>: {{ pl.cves|join(', ') }}</li>{% endfor %}</ul>{% endif %}
+</section>
+</div>
+
+{% if i.mitigacao or i.como_verificar %}
+<section class="cartao" lang="pt-BR">
+  {% if i.mitigacao %}<h2>{{ t('item.mitigacao') }}</h2><ul>{% for m in i.mitigacao %}<li>{{ m }}</li>{% endfor %}</ul>{% endif %}
+  {% if i.como_verificar %}<h2>{{ t('item.como_verificar') }}</h2><p>{{ i.como_verificar }}</p>{% endif %}
+</section>
+{% endif %}
+
+<section class="cartao">
+  <h2>{{ t('item.distros') }}</h2>
+  {% if distros_item %}
+  <p class="sutil">{{ t('item.distros_texto') }}</p>
+  <div class="rolagem">
+  <table class="tabela">
+    <caption class="visualmente-oculto">{{ t('item.distros') }}</caption>
+    <thead><tr><th scope="col">{{ t('col.versao_so') }}</th><th scope="col">{{ t('cve.distro_pacote') }}</th><th scope="col">{{ t('col.situacao') }}</th><th scope="col">{{ t('cve.distro_versao') }}</th><th scope="col">{{ t('cve.distro_aviso') }}</th></tr></thead>
+    <tbody>
+    {% for g in distros_item %}{% for x in g.linhas %}
+      <tr>
+        {% if loop.first %}<th scope="rowgroup" rowspan="{{ g.linhas|length }}">{{ g.rotulo }}</th>{% endif %}
+        <td><code>{{ x.pacote }}</code>{% if x.nota %}<div class="sutil" lang="pt-BR">{{ x.nota }}</div>{% endif %}</td>
+        <td>{{ linha_estado(x.estado, t) }}{% if x.abertos %}<div class="sutil">{{ t('item.abertos', n=x.abertos|length) }}</div>{% endif %}</td>
+        <td>{% if x.versao %}<code>{{ x.versao }}</code>{% else %}–{% endif %}</td>
+        <td>{% if x.aviso %}{% if x.link_aviso %}<a href="{{ x.link_aviso }}" rel="noopener">{{ x.aviso }}</a>{% else %}{{ x.aviso }}{% endif %}{% else %}–{% endif %}</td>
+      </tr>
+    {% endfor %}{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="sutil">{{ t('item.sem_distros') }}</p>
+  {% endif %}
+</section>
+
+<section class="cartao">
+  <h2>{{ t('item.cves', n=i.cves|length) }}</h2>
+  {% if i.cves_detalhe %}
+  <div class="rolagem">
+  <table class="tabela compacta">
+    <caption class="visualmente-oculto">{{ t('item.cves', n=i.cves|length) }}</caption>
+    <thead><tr><th scope="col">{{ t('col.cve') }}</th><th scope="col">{{ t('col.cvss') }}</th><th scope="col">{{ t('col.epss') }}</th><th scope="col">{{ t('col.kev') }}</th><th scope="col">{{ t('col.publicado') }}</th></tr></thead>
+    <tbody>
+    {% for x in i.cves_detalhe %}
+      <tr><td><a class="id" href="/{{ lingua }}/cve/{{ x.cve }}">{{ x.cve }}</a></td><td>{{ x.nota|numero(1, lingua) }}</td><td>{{ x.epss|pct(lingua) }}</td><td>{{ x.kev|data(lingua) if x.kev else '–' }}</td><td>{{ x.publicado|data(lingua) }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <ul class="lista-ids">{% for c in i.cves %}<li><a class="id" href="/{{ lingua }}/cve/{{ c }}">{{ c }}</a>{% if c in i.kev_cves %} <span class="selo selo-kev">KEV</span>{% endif %}</li>{% endfor %}</ul>
+  {% endif %}
+</section>
+
+{% if i.alertas_nacionais %}
+<section class="cartao">
+  <h2>{{ t('alertas.titulo') }}</h2>
+  <ul>{% for a in i.alertas_nacionais %}<li><span class="data">{{ a.data|data(lingua) }}</span> {{ a.fonte }}: <a href="{{ a.url }}" rel="noopener" lang="pt-BR">{{ a.titulo }}</a>{% if a.assinatura == 'ok' %} <span class="selo">{{ t('alertas.assinado') }}</span>{% endif %}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+
+{% if i.referencias %}
+<section class="cartao">
+  <h2>{{ t('cve.referencias') }}</h2>
+  <ul>{% for r in i.referencias %}<li><a href="{{ r.u }}" rel="noopener">{{ r.t or r.u }}</a></li>{% endfor %}</ul>
+</section>
+{% endif %}
+<p class="sutil"><a href="/api/v1/item/{{ i.id }}">{{ t('cve.json') }}</a></p>
+</article>
+{% endblock %}

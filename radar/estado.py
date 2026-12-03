@@ -6,6 +6,14 @@ from pathlib import Path
 from . import banco
 
 ESQUEMA = """
+-- itens curados: primeira vez que o Radar viu cada item, última mudança de conteúdo e a revisão (como na v1)
+CREATE TABLE IF NOT EXISTS item_estado(
+  id TEXT PRIMARY KEY,
+  coletado_em TEXT NOT NULL,
+  atualizado_em TEXT NOT NULL,
+  revisao TEXT NOT NULL,
+  cves TEXT NOT NULL            -- JSON
+);
 CREATE TABLE IF NOT EXISTS coleta(
   id INTEGER PRIMARY KEY,
   inicio TEXT NOT NULL,
@@ -60,3 +68,28 @@ def fontes(con) -> list[dict]:
     cols = ("nome", "ultima_tentativa", "ultimo_ok", "erro", "info")
     return [dict(zip(cols, r, strict=True)) | {"info": json.loads(r[4])}
             for r in con.execute(f"SELECT {', '.join(cols)} FROM fonte ORDER BY nome")]
+
+
+def itens_anteriores(con) -> dict:
+    return {i: {"coletado_em": c, "atualizado_em": a, "revisao": r, "cves": json.loads(v)}
+            for i, c, a, r, v in con.execute("SELECT id, coletado_em, atualizado_em, revisao, cves FROM item_estado")}
+
+
+def gravar_itens(con, novo: dict) -> None:
+    with banco.transacao(con):
+        con.executemany("INSERT OR REPLACE INTO item_estado VALUES(?,?,?,?,?)",
+                        [(i, x["coletado_em"], x["atualizado_em"], x["revisao"], json.dumps(x["cves"]))
+                         for i, x in novo.items()])
+
+
+def semear_itens(con, vulns: dict) -> int:
+    """Primeira vista de cada item a partir do vulns.json da v1 (só ids ainda sem estado)."""
+    n = 0
+    with banco.transacao(con):
+        for it in vulns.get("itens", []):
+            if not it.get("id") or not it.get("coletado_em"):
+                continue
+            n += con.execute("INSERT OR IGNORE INTO item_estado VALUES(?,?,?,?,?)",
+                             (it["id"], it["coletado_em"], it.get("atualizado_em") or it["coletado_em"],
+                              it.get("revisao") or "", json.dumps(it.get("cves") or []))).rowcount
+    return n

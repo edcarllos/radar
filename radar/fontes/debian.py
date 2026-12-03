@@ -2,6 +2,7 @@
 
 Guarda o estado bruto de cada (CVE, versão, pacote), inclusive "unimportant" e "not affected", que a v1
 descartava: a página do CVE mostra tudo, e o código resumido da v1 é derivado na publicação.
+Um par (pacote, CVE) sem nenhuma das versões acompanhadas vira uma linha com release "-".
 """
 
 import re
@@ -42,8 +43,10 @@ def ler(caminho: Path) -> Iterator[tuple]:
                     n = cve.para_int(cid)
                 except ValueError:  # TEMP-xxxx: sem CVE ainda
                     continue
+                algum = False
                 for rel, r in ((info or {}).get("releases") or {}).items():
                     if rel in RELEASES and isinstance(r, dict):
+                        algum = True
                         yield (
                             n,
                             RELEASES[rel],
@@ -53,6 +56,10 @@ def ler(caminho: Path) -> Iterator[tuple]:
                             str(r.get("fixed_version") or ""),
                             str(r.get("nodsa") or ""),
                         )
+                if not algum:
+                    # o par existe, mas sem entrada nas versões acompanhadas: a v1 distinguia "não empacotado"
+                    # (par conhecido) de "sem dado" (par ausente) nos itens curados
+                    yield (n, "-", pkg, "", "", "", "")
 
 
 def atualizar(con, downloads: Path) -> dict:
