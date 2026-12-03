@@ -4,7 +4,7 @@ Linhas por pacote (tabela `distro` do serve.db), códigos em `distros.py`:
 - Debian (índice completo da v1): corrigido com versão válida -> c; "unimportant" e "fixed_version 0" ficam de
   fora do índice (0 vira n, para a página do CVE); "undetermined" -> t; "nodsa" ou "end-of-life" -> d; resto -> a.
 - Ubuntu: c, p e kernels (K) do OVAL; o "pode precisar de correção" do OVAL recebe o estado do VEX (a, d, t),
-  e t quando o VEX não diz (como o UCT na v1); mais as versões dos 320 avisos USN mais recentes.
+  e t quando o VEX não diz (como o UCT na v1); mais as versões dos 320 avisos USN mais recentes (notices.json).
 - RHEL: o estado consolidado do VEX; pacotes mingw* e *-doc ficam de fora (v1).
 - Windows Server: o KB da atualização cumulativa e o build corrigido (o menor); sem build no guia, o build vem do
   histórico de atualizações; sem build conhecido, nada (v1).
@@ -25,7 +25,6 @@ from . import distros, versoes
 RE_VER = re.compile(r"^[0-9][0-9A-Za-z.+~:-]{0,80}$")
 RE_BUILD = re.compile(r"^10\.0\.(\d{5})\.(\d{1,6})$")
 ORDEM_V1 = {"a": 0, "u": 1, "t": 2, "d": 3, "p": 4, "c": 5}
-USNS_RECENTES = 320  # a v1 lia 16 páginas de 20 avisos
 CODINOME = {v["codinome"]: k for k, v in distros.VERSOES.items() if "codinome" in v}
 
 ESQUEMA = """
@@ -77,19 +76,16 @@ def linhas_ubuntu(src, rel: str) -> Iterator[tuple]:
     padrao = "t" if vex else "u"
     avisos: dict[tuple[str, str], str] = {}
     extras = []
-    if _tem(src, "ubu_usn"):
+    if _tem(src, "ubu_usn"):  # todos os avisos do VEX: só para ligar a versão corrigida ao aviso
         for usn, pkg, ver in src.execute(
                 "SELECT usn, pacote, versao FROM ubu_usn WHERE release=? ORDER BY publicado, usn", (rel,)):
             avisos[(pkg, ver)] = usn
-        recentes = [u for (u,) in src.execute(
-            "SELECT usn FROM ubu_usn GROUP BY usn ORDER BY max(publicado) DESC, usn DESC LIMIT ?", (USNS_RECENTES,))]
-        if recentes:
-            marcas = ",".join("?" * len(recentes))
-            for n, pkg, ver in src.execute(
-                    f"SELECT DISTINCT cve, pacote, versao FROM ubu_usn WHERE release=? AND usn IN ({marcas})",
-                    (rel, *recentes)):
-                if RE_VER.match(ver):
-                    extras.append((n, "P", pkg, "p" if "esm" in ver else "c", ver))
+    if _tem(src, "ubu_usn_recente"):  # os 320 avisos mais novos (notices.json), como na v1
+        for usn, n, pkg, ver in src.execute(
+                "SELECT usn, cve, pacote, versao FROM ubu_usn_recente WHERE release=? ORDER BY publicado, usn",
+                (rel,)):
+            avisos[(pkg, ver)] = usn
+            extras.append((n, "P", pkg, "p" if "esm" in ver else "c", ver))
     pacotes, kernels = set(extras), set()
     if _tem(src, "ubu_oval"):
         for n, tipo, pkg, est, ver in src.execute(

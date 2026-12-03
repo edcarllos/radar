@@ -21,7 +21,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from . import banco, config, estado, publicar
-from .fontes import debian, epss, kev, msrc, nvd, redhat, ubuntu
+from .fontes import debian, epss, kev, msrc, nvd, redhat, ubuntu, usn
 
 INTERVALO = timedelta(hours=2)
 CICLO_S = 30
@@ -50,6 +50,7 @@ FONTES = {
     "epss": epss.atualizar,
     "debian": debian.atualizar,
     "ubuntu": ubuntu.atualizar,
+    "usn": usn.atualizar,
     "redhat": redhat.atualizar,
     "msrc": msrc.atualizar,
 }

@@ -258,10 +258,12 @@ def test_msrc_linhas():
             "CVE": "CVE-2024-0001",
             "Threats": [{"Type": 1, "Description": {"Value": "Publicly Disclosed:No;Exploited:Yes"}}],
             "Remediations": [
-                {"Description": {"Value": "5044281"}, "ProductID": ["1", "3", "4"], "FixedBuild": "10.0.20348.2762",
-                 "SubType": "Security Update"},
-                {"Description": {"Value": "5044277"}, "ProductID": ["2"], "SubType": "Security Update"},
-                {"Description": {"Value": "Release Notes"}, "ProductID": ["1"]},
+                {"Type": 2, "Description": {"Value": "5044281"}, "ProductID": ["1", "3", "4"],
+                 "FixedBuild": "10.0.20348.2762", "SubType": "Security Update"},
+                {"Type": 3, "Description": {"Value": "5044281"}, "ProductID": ["1"]},
+                {"Type": 6, "Description": {"Value": "5044281"}, "ProductID": ["1"]},
+                {"Type": 2, "Description": {"Value": "5044277"}, "ProductID": ["2"], "SubType": "Security Update"},
+                {"Type": 2, "Description": {"Value": "Release Notes"}, "ProductID": ["1"]},
             ],
         }],
     }
@@ -279,3 +281,22 @@ def test_msrc_historico():
         ("5044277", "17763", "10.0.17763.6414"), ("4601318", "14393", "10.0.14393.4225"),
         ("4601318", "14393", "10.0.14393.4226"),
     ]
+
+
+def test_usn_pagina():
+    from radar.fontes import usn
+    d = {"notices": [
+        {"id": "USN-9066-1", "published": "2026-11-12T16:34:04.626147", "cves_ids": ["CVE-2026-53266", "x"],
+         "release_packages": {
+             "jammy": [{"name": "linux-hwe-6.8", "version": "6.8.0-149.149~22.04.1", "is_source": True},
+                       {"name": "linux-image-6.8.0-149-generic", "version": "6.8.0-149.149~22.04.1",
+                        "is_source": False}],
+             "xenial": [{"name": "linux", "version": "4.4.0-1", "is_source": True}]}},
+        {"id": "USN-9066-1", "cves_ids": ["CVE-2026-1"], "release_packages": {}},  # repetido entre páginas
+        {"id": "LSN-0100-1", "cves_ids": ["CVE-2026-2"], "release_packages": {}},
+    ]}
+    vistos = set()
+    assert usn.linhas_pagina(d, vistos) == [
+        ("USN-9066-1", "2026-11-12T16:34:04", "u2204", "linux-hwe-6.8", "6.8.0-149.149~22.04.1",
+         C("CVE-2026-53266"))]
+    assert vistos == {"USN-9066-1"}

@@ -3,7 +3,7 @@ import sqlite3
 import pytest
 
 from radar import banco, correcoes, cve
-from radar.fontes import debian, msrc, redhat, ubuntu
+from radar.fontes import debian, msrc, redhat, ubuntu, usn
 
 C = cve.para_int
 A, B = C("CVE-2024-0001"), C("CVE-2024-0002")
@@ -22,7 +22,7 @@ def test_codigo_debian(args, esperado):
 @pytest.fixture
 def fontes(tmp_path):
     src = banco.abrir(tmp_path / "s.db")
-    banco.preparar(src, debian.ESQUEMA, ubuntu.ESQUEMA, redhat.ESQUEMA, msrc.ESQUEMA)
+    banco.preparar(src, debian.ESQUEMA, ubuntu.ESQUEMA, usn.ESQUEMA, redhat.ESQUEMA, msrc.ESQUEMA)
     src.executemany("INSERT INTO deb_estado VALUES(?,?,?,?,?,?,?)", [
         (A, "deb12", "openssl", "resolved", "high", "3.0.15-1~deb12u1", ""),
         (A, "deb12", "openssl-ibmca", "open", "high", "", ""),       # a vence c (pior caso)
@@ -36,8 +36,11 @@ def fontes(tmp_path):
         (B, "u2404", "P", "curl", "u", "-"),
     ])
     src.executemany("INSERT INTO ubu_vex VALUES(?,?,?,?)", [(A, "u2404", "vim", "d"), (B, "u2404", "curl", "n")])
-    src.executemany("INSERT INTO ubu_usn VALUES(?,?,?,?,?,?)", [
+    src.executemany("INSERT INTO ubu_usn VALUES(?,?,?,?,?,?)", [  # VEX: só liga versão ao aviso
         ("USN-7000-1", "2026-11-30T00:00:00", "u2404", "openssl", "3.0.13-0ubuntu3.4", A),
+        ("USN-6999-1", "2026-11-29T00:00:00", "u2404", "zlib", "1:1.3-1ubuntu1", B),  # não entra no índice
+    ])
+    src.executemany("INSERT INTO ubu_usn_recente VALUES(?,?,?,?,?,?)", [  # janela da v1: entra no índice
         ("USN-7001-1", "2026-12-01T00:00:00", "u2404", "openssl", "3.0.13-0ubuntu3.5", A),
     ])
     src.executemany("INSERT INTO rh_estado VALUES(?,?,?,?,?,?)", [
@@ -74,4 +77,5 @@ def test_montar(fontes):
                          "ORDER BY versao").fetchall()
     assert linhas == [("c", "3.0.13-0ubuntu3.4", "USN-7000-1"), ("c", "3.0.13-0ubuntu3.5", "USN-7001-1")]
     assert con.execute("SELECT estado FROM distro WHERE rel='deb13'").fetchall() == [("n",)]
+    assert not con.execute("SELECT 1 FROM distro WHERE pacote='zlib' AND rel='u2404'").fetchall()
     assert contagem["el9"] == {"linhas": 3, "cves": 2}  # mingw-* fica de fora

@@ -19,6 +19,7 @@ LISTA = "https://api.msrc.microsoft.com/cvrf/v3.0/updates"
 RE_WS = re.compile(r"^Windows Server (2016|2019|2022|2025)( \(Server Core installation\))?$")  # sem "23H2 Edition"
 RE_ID = re.compile(r"^\d{4}-[A-Z][a-z]{2}$")
 JSON = {"Accept": "application/json"}
+LEITOR = "2"  # versão da regra de leitura do CVRF; mudar força reler todos os meses
 
 ESQUEMA = """
 CREATE TABLE IF NOT EXISTS ms_fix(
@@ -62,6 +63,8 @@ def linhas_doc(doc: dict, mes: str):
             continue
         explorado = any("Exploited:Yes" in _texto(t.get("Description")) for t in v.get("Threats") or [])
         for r in v.get("Remediations") or []:
+            if r.get("Type") != 2:  # 2 = Vendor Fix; 3 e 6 repetem o KB sem build e apagariam a linha boa
+                continue
             kb = _texto(r.get("Description"))
             if not kb.isdigit():
                 continue
@@ -79,6 +82,8 @@ def atualizar(con, downloads: Path) -> dict:
     pasta = downloads / "msrc"
     pasta.mkdir(parents=True, exist_ok=True)
     vistos = json.loads(banco.ler_cursor(con, "msrc.versoes") or "{}")
+    if banco.ler_cursor(con, "msrc.leitor") != LEITOR:
+        vistos = {}  # regra de leitura mudou: relê todos os meses
     baixados = linhas = 0
     tamanho = 0
     for d in docs:
@@ -98,6 +103,7 @@ def atualizar(con, downloads: Path) -> dict:
             con.executemany("INSERT OR REPLACE INTO ms_fix VALUES(?,?,?,?,?,?,?,?)", novas)
             vistos[mes] = d.get("CurrentReleaseDate")
             banco.gravar_cursor(con, "msrc.versoes", json.dumps(vistos))
+            banco.gravar_cursor(con, "msrc.leitor", LEITOR)
         baixados += 1
         linhas += len(novas)
     builds = _historico(con, pasta)
