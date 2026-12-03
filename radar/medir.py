@@ -86,15 +86,13 @@ def nvd_cobertura(con, _downloads: Path) -> dict:
         if r.get("cisaExploitAdd"):
             c["kev_na_nvd"] += 1
     kev_com_ssvc = None
-    try:
-        kev_ids = {x[0] for x in con.execute("SELECT cve FROM kev")}
-        if kev_ids:
-            kev_com_ssvc = 0
-            for n, blob in con.execute("SELECT cve, dados FROM nvd_cve"):
-                if n in kev_ids and b'"ssvcV203"' in zstd.decompress(blob):
-                    kev_com_ssvc += 1
-    except Exception:  # noqa: BLE001,S110 - tabela kev pode não existir neste banco
-        kev_com_ssvc = None
+    fontes = config.DADOS / "src" / "sources.db"
+    if fontes.exists():
+        kev_ids = {x[0] for x in banco.abrir(fontes, leitura=True).execute("SELECT cve FROM kev")}
+        kev_com_ssvc = sum(
+            1 for n, blob in con.execute("SELECT cve, dados FROM nvd_cve")
+            if n in kev_ids and b'"ssvcV203"' in zstd.decompress(blob)
+        )
     return {"contagens": dict(c), "status": dict(status), "maior_registro_kb": round(maior / 1024, 1),
             "json_gb": round(bytes_json / 2**30, 2), "zstd_gb": round(bytes_zstd / 2**30, 2),
             "kev_com_ssvc": kev_com_ssvc}
