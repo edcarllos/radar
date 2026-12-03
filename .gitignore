@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+/dados/
+/medicoes/*.tmp
+*.db
+*.db-wal
+*.db-shm
+.env
+segredos/
