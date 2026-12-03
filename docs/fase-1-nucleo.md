@@ -23,7 +23,18 @@ NVD inteira, KEV e EPSS, coletados por um processo contínuo e publicados como b
 
 ## Aceite
 
-RESULTADOS
+Medido no oci-arm em 03/12/2026, com a imagem desta branch.
+
+| Critério | Resultado |
+|---|---|
+| `kill -9` no meio da carga da NVD | morto em ~100 mil registros; ao subir de novo, **retomou no índice 108.000** e terminou a carga (437.865 CVEs em ~10 min, mais 85 s de publicação) |
+| `kill -9` no meio da publicação | o site seguiu na geração anterior (200 OK); a coleta ficou marcada "interrompida"; a seguinte **republicou** (as mudanças pendentes continuavam marcadas) e **apagou a `gen-N` incompleta** |
+| Repetir sem mudança na fonte gera 0 eventos | 8 coletas, **0 eventos** (KEV e EPSS sem mudança). Todas republicaram, porque a NVD de fato mudou registros entre elas (até 129 de uma vez). O caso "nada mudou, nada publica" está coberto por teste de unidade, não foi visto na VM |
+| 50 acessos simultâneos por 10 min | 39.861 pedidos (66/s): 33.445 × 200, 6.412 × 404 (IDs aleatórios de propósito), **4 × 503** (consulta passou de 800 ms). p50 0,73 s, p95 1,68 s. **Sem OOM e sem reinício** nos dois containers. Pico de memória da API: 344 MB de 512 MB. Uma coleta com publicação rodou no meio (194 s, contra 75 s sem carga) |
+
+O gerador de carga rodou na própria VM e dividiu as 2 CPUs com a API, então os tempos sob carga são pessimistas. Sem carga, as páginas mais pesadas respondem em 40 a 130 ms no servidor.
+
+O `memory.peak` do coletor chegou a 2 GiB (o limite) durante a publicação sob carga, sem OOM: é cache de disco, que o kernel devolve. O processo ficou em ~300 MB.
 
 ## Diferenças em relação ao plano
 

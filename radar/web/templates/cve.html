@@ -46,7 +46,7 @@
   {% endif %}
   <h2>{{ t('cve.epss') }}</h2>
   {% if c.epss.nota is not none %}
-  <p>{{ t('cve.epss_texto', nota=c.epss.nota|pct(lingua), pct=c.epss.percentil|pct(lingua)) }}</p>
+  <p>{{ t('cve.epss_texto', nota=c.epss.nota|pct(lingua), topo=c.epss.percentil|topo(lingua)) }}</p>
   {% else %}<p class="sutil">{{ t('cve.sem_epss') }}</p>{% endif %}
 </section>
 </div>

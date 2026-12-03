@@ -100,7 +100,7 @@
   "cve.vetor": "Vetor",
   "cve.fonte": "Fonte",
   "cve.epss": "Probabilidade de exploração (EPSS)",
-  "cve.epss_texto": "{nota} de chance de exploração nos próximos 30 dias; maior que {pct} dos CVEs.",
+  "cve.epss_texto": "{nota} de chance de exploração nos próximos 30 dias; está entre os {topo} CVEs com maior probabilidade.",
   "cve.sem_epss": "Sem nota EPSS.",
   "cve.kev": "Catálogo KEV da CISA",
   "cve.kev_texto": "Exploração confirmada. Entrou no catálogo em {data}.",

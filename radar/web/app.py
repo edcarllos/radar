@@ -179,14 +179,15 @@ GRUPOS_REF = (("correcao", {"Patch", "Mitigation"}), ("aviso", {"Vendor Advisory
 
 def _referencias(r: dict) -> dict[str, list]:
     grupos = {"correcao": [], "aviso": [], "exploit": [], "outras": []}
-    for ref in r.get("references") or []:
+    por_url: dict[str, set] = {}
+    for ref in r.get("references") or []:  # a mesma URL vem de várias fontes (NVD, CNA, CISA): junta as tags
         url = ref.get("url", "")
-        if not url.startswith(("https://", "http://")):
-            continue
-        tags = set(ref.get("tags") or [])
+        if url.startswith(("https://", "http://")):
+            por_url.setdefault(url, set()).update(ref.get("tags") or [])
+    for url, tags in por_url.items():
         destino = next((g for g, ts in GRUPOS_REF if tags & ts), "outras")
         if len(grupos[destino]) < 60:
-            grupos[destino].append({"url": url, "tags": sorted(tags), "fonte": ref.get("source")})
+            grupos[destino].append({"url": url, "tags": sorted(tags)})
     return grupos
 
 

@@ -43,6 +43,13 @@ def numero(v, casas: int = 1, lingua: str = "pt") -> str:
     return s.replace(".", ",") if lingua == "pt" else s
 
 
+def topo(v, lingua: str = "pt") -> str:
+    """Percentil do EPSS como "entre os X% mais altos" (nunca "maior que 100%")."""
+    if v is None:
+        return "–"
+    return pct(max(1 - float(v), 0.001), lingua)
+
+
 def pct(v, lingua: str = "pt") -> str:
     if v is None:
         return "–"
@@ -56,4 +63,4 @@ def milhar(v, lingua: str = "pt") -> str:
     return s.replace(",", ".") if lingua == "pt" else s
 
 
-FILTROS = {"data": data, "numero": numero, "pct": pct, "milhar": milhar}
+FILTROS = {"data": data, "numero": numero, "pct": pct, "topo": topo, "milhar": milhar}
