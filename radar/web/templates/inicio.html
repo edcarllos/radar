@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% from "_macros.html" import decisao, kev as selo_kev, cvss %}
+{% block conteudo %}
+<section class="destaque">
+  <h1>{{ t('inicio.titulo') }}</h1>
+  <p class="sutil">{{ t('inicio.coleta', quando=meta.gerado_em|data(lingua), cves=contagem.cves|milhar(lingua), kev=contagem.kev|milhar(lingua)) }}</p>
+</section>
+
+<div class="grade-inicio">
+<section class="cartao">
+  <h2>{{ t('inicio.kev') }}</h2>
+  <p class="sutil">{{ t('inicio.kev_desc') }}</p>
+  <ul class="lista-cve">
+  {% for c in kev %}
+    <li>
+      <div class="linha-topo">
+        <a class="id" href="/{{ lingua }}/cve/{{ para_id(c.cve) }}">{{ para_id(c.cve) }}</a>
+        {{ cvss(c.cvss, c.severidade, lingua) }}
+        {% if c.ransomware %}<span class="selo selo-kev">ransomware</span>{% endif %}
+        <span class="data">{{ c.kev_data|data(lingua) }}</span>
+      </div>
+      <div class="produto">{{ c.fornecedor }} · {{ c.produto }}</div>
+      <div class="resumo" lang="en">{{ c.nome }}</div>
+    </li>
+  {% endfor %}
+  </ul>
+  <a class="mais" href="/{{ lingua }}/cves?ordem=kev">{{ t('inicio.ver_kev') }} →</a>
+</section>
+
+<div>
+<section class="cartao">
+  <h2>{{ t('inicio.eventos') }}</h2>
+  {% if eventos %}
+  <ul class="eventos">
+  {% for e in eventos %}
+    <li><span class="data">{{ e.quando|data(lingua) }}</span>
+      <a class="id" href="/{{ lingua }}/cve/{{ para_id(e.cve) }}">{{ para_id(e.cve) }}</a>
+      <span class="evento evento-{{ e.tipo }}">{{ t('evento.' ~ e.tipo, detalhe=e.detalhe) }}</span></li>
+  {% endfor %}
+  </ul>
+  {% else %}
+  <p class="sutil">{{ t('inicio.sem_eventos') }}</p>
+  {% endif %}
+</section>
+
+<section class="cartao">
+  <h2>{{ t('inicio.epss') }}</h2>
+  <table class="tabela compacta">
+    <caption class="visualmente-oculto">{{ t('inicio.epss') }}</caption>
+    <thead><tr><th scope="col">{{ t('col.cve') }}</th><th scope="col">{{ t('col.epss') }}</th><th scope="col">{{ t('col.cvss') }}</th></tr></thead>
+    <tbody>
+    {% for c in epss %}
+      <tr><td><a class="id" href="/{{ lingua }}/cve/{{ para_id(c.cve) }}">{{ para_id(c.cve) }}</a></td>
+        <td>{{ c.epss|pct(lingua) }}</td><td>{{ c.cvss|numero(1, lingua) }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <a class="mais" href="/{{ lingua }}/cves?ordem=epss">{{ t('inicio.ver_epss') }} →</a>
+</section>
+</div>
+</div>
+{% endblock %}

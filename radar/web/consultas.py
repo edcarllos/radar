@@ -1,0 +1,204 @@
+"""Filtros da lista de CVEs: lista fechada de parâmetros, URL canônica, SQL parametrizado e paginação por cursor."""
+
+import re
+from dataclasses import dataclass, field
+from urllib.parse import parse_qsl, urlencode
+
+from .. import cve
+from ..publicar import DECISOES
+
+POR_PAGINA = 50
+MAX_API = 200
+LIMITE_CONTAGEM = 10_000
+RE_DATA = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+RE_PRODUTO = re.compile(r"^[a-z0-9_.\-+!~*()\\]{1,80}:[a-z0-9_.\-+!~*()\\]{1,80}$")
+RE_CWE = re.compile(r"^CWE-\d{1,5}$")
+RE_TERMO = re.compile(r"[\w.\-]+\*?", re.UNICODE)
+
+ORDENS = {
+    "prioridade": ("c.prio", None, int),
+    "recentes": ("c.publicado", None, str),
+    "epss": ("c.epss", "c.epss IS NOT NULL", float),
+    "cvss": ("c.cvss", "c.cvss IS NOT NULL", float),
+    "kev": ("c.kev_data", "c.kev = 1", str),
+}
+PADROES = {"ordem": "prioridade"}
+COLUNAS = ("c.cve, c.publicado, c.status, c.descricao, c.cvss, c.cvss_versao, c.severidade, c.epss, c.epss_pct, "
+           "c.kev, c.kev_data, c.ransomware, c.decisao")
+
+
+class ParametroInvalido(ValueError):
+    pass
+
+
+def _float(v: str, minimo: float, maximo: float) -> str:
+    try:
+        x = float(v)
+    except ValueError:
+        raise ParametroInvalido(v) from None
+    if not minimo <= x <= maximo:
+        raise ParametroInvalido(v)
+    return f"{x:g}"
+
+
+def _validar(chave: str, v: str, api: bool) -> str:
+    match chave:
+        case "q":
+            if len(v) > 200:
+                raise ParametroInvalido(chave)
+            return " ".join(v.split())
+        case "kev" | "ransomware" | "rejeitados":
+            if v != "1":
+                raise ParametroInvalido(chave)
+            return v
+        case "epss":
+            return _float(v, 0, 1)
+        case "cvss":
+            return _float(v, 0, 10)
+        case "desde" | "ate":
+            if not RE_DATA.match(v):
+                raise ParametroInvalido(chave)
+            return v
+        case "produto":
+            if not RE_PRODUTO.match(v):
+                raise ParametroInvalido(chave)
+            return v
+        case "cwe":
+            v = v.upper()
+            if not RE_CWE.match(v):
+                raise ParametroInvalido(chave)
+            return v
+        case "decisao":
+            if v not in DECISOES:
+                raise ParametroInvalido(chave)
+            return v
+        case "ordem":
+            if v not in ORDENS:
+                raise ParametroInvalido(chave)
+            return v
+        case "depois":
+            if len(v) > 60 or "~" not in v:
+                raise ParametroInvalido(chave)
+            return v
+        case "limite" if api:
+            if not v.isdigit() or not 1 <= int(v) <= MAX_API:
+                raise ParametroInvalido(chave)
+            return str(int(v))
+    raise ParametroInvalido(chave)
+
+
+@dataclass
+class Filtro:
+    p: dict[str, str] = field(default_factory=dict)
+    canonica: str = ""
+
+    def get(self, chave: str, padrao: str = "") -> str:
+        return self.p.get(chave, PADROES.get(chave, padrao))
+
+    def sem(self, *chaves: str, **novos: str) -> str:
+        """Query string canônica sem algumas chaves (para links de remover filtro, mudar ordem, próxima página)."""
+        d = {k: v for k, v in self.p.items() if k not in chaves and k != "depois"}
+        d.update({k: v for k, v in novos.items() if v})
+        return _canonica(d)
+
+
+def _canonica(d: dict[str, str]) -> str:
+    return urlencode(sorted((k, v) for k, v in d.items() if v and PADROES.get(k) != v))
+
+
+def ler(query_string: str, api: bool = False) -> Filtro:
+    """Valida a query string. Levanta ParametroInvalido; a canônica diz se é preciso redirecionar."""
+    pares = parse_qsl(query_string, keep_blank_values=True, max_num_fields=20)
+    vistos: dict[str, str] = {}
+    for k, v in pares:
+        if k in vistos:
+            raise ParametroInvalido(k)
+        v = v.strip()
+        vistos[k] = _validar(k, v, api) if v else ""
+    p = {k: v for k, v in vistos.items() if v and PADROES.get(k) != v}
+    return Filtro(p, _canonica(p))
+
+
+def expressao_fts(q: str) -> str | None:
+    termos = RE_TERMO.findall(q)[:8]
+    partes = []
+    for t in termos:
+        prefixo = t.endswith("*")
+        t = t.rstrip("*").replace('"', "")
+        if t:
+            partes.append(f'"{t}"' + ("*" if prefixo and len(t) >= 2 else ""))
+    return " ".join(partes) or None
+
+
+def id_cve(q: str) -> str | None:
+    q = q.strip().upper()
+    return q if cve.valido(q) else None
+
+
+def _where(f: Filtro) -> tuple[list[str], list]:
+    where, args = [], []
+    ordem_col, ordem_cond, _ = ORDENS[f.get("ordem")]
+    if ordem_cond:
+        where.append(ordem_cond)
+    if not f.get("rejeitados"):
+        where.append("c.status != 'Rejected'")
+    if f.get("q"):
+        expr = expressao_fts(f.get("q"))
+        if expr:
+            where.append("c.cve IN (SELECT rowid FROM cve_fts WHERE cve_fts MATCH ?)")
+            args.append(expr)
+    if f.get("kev"):
+        where.append("c.kev = 1")
+    if f.get("ransomware"):
+        where.append("c.ransomware = 1")
+    if f.get("epss"):
+        where.append("c.epss >= ?")
+        args.append(float(f.get("epss")))
+    if f.get("cvss"):
+        where.append("c.cvss >= ?")
+        args.append(float(f.get("cvss")))
+    if f.get("desde"):
+        where.append("c.publicado >= ?")
+        args.append(f.get("desde"))
+    if f.get("ate"):
+        where.append("c.publicado <= ?")
+        args.append(f.get("ate"))
+    if f.get("decisao"):
+        where.append("c.decisao = ?")
+        args.append(f.get("decisao"))
+    if f.get("produto"):
+        forn, nome = f.get("produto").split(":", 1)
+        where.append("c.cve IN (SELECT cve FROM cve_produto WHERE produto = "
+                     "(SELECT id FROM produto WHERE fornecedor = ? AND nome = ?))")
+        args += [forn, nome]
+    if f.get("cwe"):
+        where.append("c.cve IN (SELECT cve FROM cve_cwe WHERE cwe = ?)")
+        args.append(f.get("cwe"))
+    return where, args
+
+
+def sql_lista(f: Filtro, limite: int) -> tuple[str, list]:
+    where, args = _where(f)
+    col, _, tipo = ORDENS[f.get("ordem")]
+    if f.get("depois"):
+        valor, num = f.get("depois").rsplit("~", 1)
+        try:
+            valor_t, num_t = tipo(valor), int(num)
+        except ValueError:
+            raise ParametroInvalido("depois") from None
+        where.append(f"({col}, c.cve) < (?, ?)")
+        args += [valor_t, num_t]
+    sql = (f"SELECT {COLUNAS}, {col} AS chave FROM cve c" + (" WHERE " + " AND ".join(where) if where else "")
+           + f" ORDER BY {col} DESC, c.cve DESC LIMIT ?")
+    return sql, args + [limite + 1]
+
+
+def sql_contagem(f: Filtro) -> tuple[str, list]:
+    where, args = _where(f)
+    sql = ("SELECT count(*) FROM (SELECT 1 FROM cve c" + (" WHERE " + " AND ".join(where) if where else "")
+           + f" LIMIT {LIMITE_CONTAGEM + 1})")
+    return sql, args
+
+
+def cursor_de(linha) -> str:
+    return f"{linha['chave']}~{linha['cve']}"

@@ -1,0 +1,66 @@
+# Radar v2: coletor (um processo contínuo) e API (gunicorn, só leitura).
+# Uso: RADAR_DADOS=/caminho RADAR_PORTA=8xxx RADAR_CHAVE_NVD=/caminho/da/chave docker compose -p radar-v2 up -d --build
+name: radar-v2
+
+x-endurecido: &endurecido
+  image: radar:${RADAR_BUILD:-dev}
+  user: "10001:10001"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: ["/tmp:size=64m"]
+  restart: unless-stopped
+  environment:
+    TZ: America/Bahia
+    HOME: /tmp
+    RADAR_DADOS: /data
+    SQLITE_TMPDIR: /data/tmp
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "3"}
+
+services:
+  coletor:
+    <<: *endurecido
+    build:
+      context: .
+      args: {RADAR_BUILD: "${RADAR_BUILD:-dev}"}
+    command: ["python", "-m", "radar.coletor"]
+    mem_limit: 2g
+    memswap_limit: 2g
+    cpu_shares: 256
+    pids_limit: 128
+    volumes:
+      - ${RADAR_DADOS:?defina RADAR_DADOS}:/data
+    secrets: [nvd_api_key]
+    healthcheck:
+      test: ["CMD", "python", "-m", "radar.coletor", "--saude"]
+      interval: 60s
+      timeout: 10s
+      start_period: 60s
+      retries: 3
+    stop_grace_period: 30s
+
+  api:
+    <<: *endurecido
+    command: ["gunicorn", "-c", "radar/web/gunicorn.conf.py", "radar.web.app:app"]
+    depends_on: [coletor]
+    mem_limit: 512m
+    memswap_limit: 512m
+    cpu_shares: 1024
+    pids_limit: 64
+    ports:
+      - "127.0.0.1:${RADAR_PORTA:-8097}:8080"
+    volumes:
+      # a pasta inteira, só leitura: montar subpastas faria o Docker criá-las como root antes do coletor
+      - ${RADAR_DADOS}:/data:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=5).status != 200)"]
+      interval: 30s
+      timeout: 6s
+      start_period: 20s
+      retries: 3
+
+secrets:
+  nvd_api_key:
+    file: ${RADAR_CHAVE_NVD:?defina RADAR_CHAVE_NVD}

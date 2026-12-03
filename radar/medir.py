@@ -101,8 +101,7 @@ def nvd_cobertura(con, _downloads: Path) -> dict:
 def serve(_con, _downloads: Path) -> dict:
     from . import publicar
 
-    return publicar.reconstruir(config.DADOS / "serve.db", config.DADOS / "src" / "nvd.db",
-                                config.DADOS / "src" / "sources.db")
+    return publicar.publicar(config.SERVE, config.FONTES_DB, config.ESTADO_DB, 0)
 
 
 def _nvd(con, _downloads: Path) -> dict:

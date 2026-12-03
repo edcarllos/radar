@@ -74,6 +74,12 @@ def atualizar(con, downloads: Path) -> dict:
             "LEFT JOIN epss velho USING(cve) WHERE velho.cve IS NULL OR abs(novo.nota - velho.nota) >= 0.01 "
             "OR faixa(novo.percentil) != faixa(velho.percentil)"
         ).rowcount
+        if atual:
+            con.execute(
+                "INSERT INTO evento_pendente(fonte, tipo, cve, detalhe) SELECT 'epss', 'epss_subiu', novo.cve, "
+                "printf('%.2f', novo.percentil) FROM epss_novo novo JOIN epss velho USING(cve) "
+                "WHERE faixa(novo.percentil) > faixa(velho.percentil) AND faixa(novo.percentil) >= 2"
+            )
         con.execute("DELETE FROM epss")
         con.execute("INSERT INTO epss SELECT * FROM epss_novo")
         con.execute("DROP TABLE epss_novo")

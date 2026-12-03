@@ -9,9 +9,12 @@ RUN apt-get update \
 
 WORKDIR /app
 COPY requirements.txt .
-RUN pip install --no-cache-dir --no-compile -r requirements.txt \
+RUN pip install --no-cache-dir --no-compile --require-hashes -r requirements.txt \
  && python -c "import sqlite3; sqlite3.connect(':memory:').execute('create virtual table t using fts5(x)')" \
  && python -c "from compression import zstd; import ijson; print('ijson', ijson.backend)"
 
 COPY radar ./radar
+ARG RADAR_BUILD=dev
+ENV RADAR_BUILD=$RADAR_BUILD
 USER 10001
+EXPOSE 8080
