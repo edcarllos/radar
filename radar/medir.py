@@ -100,6 +100,13 @@ def nvd_cobertura(con, _downloads: Path) -> dict:
             "kev_com_ssvc": kev_com_ssvc}
 
 
+def serve(_con, _downloads: Path) -> dict:
+    from . import publicar
+
+    return publicar.reconstruir(config.DADOS / "serve.db", config.DADOS / "src" / "nvd.db",
+                                config.DADOS / "src" / "sources.db")
+
+
 def _nvd(con, _downloads: Path) -> dict:
     return nvd.incremental(con, nvd.Cliente(config.segredo("nvd_api_key")))
 
@@ -115,6 +122,7 @@ FONTES = {
     "uct": uct,
     "cvelist": cvelist,
     "nvd-cobertura": nvd_cobertura,
+    "serve": serve,
 }
 
 
