@@ -13,6 +13,7 @@ Dois modos:
       primeiro pacote na ordem da Hydra, que o VEX não reproduz).
       Diferença explicada (contada à parte): no Ubuntu, v1 "t" e v2 "d". A v1 lia só `active/` do Ubuntu CVE
       Tracker; CVEs em `retired/` caíam no padrão "em triagem". O VEX traz o estado real ("ignored" -> d).
+      Outra: no Windows, CVE só na v2 cujo fornecedor no KEV não é "Microsoft" (a v1 nem consultava a Microsoft).
 
 Saída: JSON com totais por versão e exemplos das diferenças.
 """
@@ -98,7 +99,10 @@ def kev(exploradas: Path, serve: Path) -> dict:
             a_t = (a["e"], a.get("v") or "-", a.get("p")) if a else None
             if a_t is None and b is None:
                 continue
-            if a_t is None or b is None:
+            if (a_t is None and distros.VERSOES[rel]["familia"] == "windows"
+                    and item.get("f") != "Microsoft"):
+                tipo = "explicada_fornecedor"  # a v1 só consultava a Microsoft com fornecedor "Microsoft" no KEV
+            elif a_t is None or b is None:
                 tipo = "so_v1" if b is None else "so_v2"
             elif (distros.VERSOES[rel]["familia"] == "ubuntu" and a_t[0] == "t" and b[0] == "d"
                   and a_t[1] == b[1]):
@@ -110,12 +114,12 @@ def kev(exploradas: Path, serve: Path) -> dict:
             else:
                 tipo = "igual"
             por_rel[rel][tipo] += 1
-            if tipo not in ("igual", "explicada_uct_retired") and len(exemplos[rel]) < 12:
+            if tipo != "igual" and len(exemplos[rel]) < 12:
                 exemplos[rel].append({"cve": c, "v1": a_t, "v2": b, "tipo": tipo})
     out = {}
     for rel, cont in por_rel.items():
         total = sum(cont.values())
-        ok = cont["igual"] + cont["explicada_uct_retired"]
+        ok = cont["igual"] + cont["explicada_uct_retired"] + cont["explicada_fornecedor"]
         out[rel] = {"total": total, **cont, "pct": round(100 * cont["igual"] / max(total, 1), 2),
                     "pct_com_explicadas": round(100 * ok / max(total, 1), 2),
                     "exemplos": exemplos[rel]}

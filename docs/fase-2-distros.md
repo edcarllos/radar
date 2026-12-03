@@ -9,7 +9,7 @@ Estado de correção por versão de sistema, com as regras da v1, para Debian 12
 | Debian Security Tracker (JSON, ~96 MB) | estado por pacote em bookworm e trixie | diária | 3 s (sem mudança) |
 | OVAL da Canonical (4 versões) | corrigido, só Ubuntu Pro, kernels por variante e "pode precisar de correção" | diária | ~22 min com o VEX |
 | VEX da Canonical (`vex-all.tar.xz`, 84 MB) | sem correção, adiado e em triagem (o que o UCT dava na v1); avisos USN | diária | (junto) |
-| `notices.json` da Ubuntu (16 páginas) | os 320 avisos USN mais novos, como na v1 | toda coleta | ~20 s |
+| `notices.json` da Ubuntu (16 páginas) | os 320 avisos USN mais novos, como na v1 | toda coleta, inclusive no "Atualizar agora" | 98 s (medido; 16 pedidos com 1 s de intervalo) |
 | VEX da Red Hat (CSAF) | carga completa pelo `.tar.zst` (~450 MB, apagado depois); depois só `changes.csv` e `deletions.csv` | diária | 211 s completa |
 | CVRF da Microsoft (217 meses) | KB e build corrigido por produto; histórico de atualizações para os KBs sem build | diária, só meses alterados | 358 s completa |
 
@@ -53,24 +53,25 @@ As fontes diárias rodam no máximo a cada 20 h, repetem falha depois de 4 h e n
 | RHEL 8 | 85 | 97,6% | 97,6% | 1 sufixo de versão, 1 empate de pacote |
 | RHEL 9 | 57 | 98,2% | 98,2% | 1 empate de pacote |
 | RHEL 10 | 18 | 100% | 100% | — |
-| Windows Server 2016 | 158 | 98,7% | 98,7% | 2 só na v2 |
-| Windows Server 2019 | 157 | 98,1% | 98,1% | 3 só na v2 |
-| Windows Server 2022 | 109 | 97,2% | 97,2% | 3 só na v2 |
-| Windows Server 2025 | 42 | 95,2% | 95,2% | 2 só na v2 |
+| Windows Server 2016 | 158 | 98,7% | 100% | 2 só na v2 (fornecedor) |
+| Windows Server 2019 | 157 | 98,1% | 100% | 3 só na v2 (fornecedor) |
+| Windows Server 2022 | 109 | 97,2% | 100% | 3 só na v2 (fornecedor) |
+| Windows Server 2025 | 42 | 95,2% | 100% | 2 só na v2 (fornecedor) |
 
 ### Diferenças explicadas
 
-1. **Ubuntu, v1 "em triagem" × v2 "adiado" (qtwebkit e afins, 42 CVEs em cada versão).**
-   - A v1 lia só a pasta `active/` do Ubuntu CVE Tracker, e esses CVEs estão em `retired/` (conferido em quatro deles).
+1. **Ubuntu, v1 "em triagem" × v2 "adiado" (42 CVEs em cada versão: 39 do `qtwebkit-opensource-src`, 2 do `mozjs102` e 1 do `openjdk-8`).**
+   - A v1 lia só a pasta `active/` do Ubuntu CVE Tracker. Nenhum dos 42 está lá (conferido um a um no Launchpad em 03/12); os 13 conferidos em `retired/` estão nela.
    - Sem o dado, a v1 caía no padrão "t". O VEX traz o estado real: "decided to not fix" (`ignored` no UCT), que a própria regra da v1 traduz como "d".
    - **A v2 está certa aqui.**
+   - Atenção: o modo `indice` compara os estados em aberto como "u", então estas linhas do KEV são a única conferência da tradução VEX → UCT (a, d, t).
 2. **RHEL, empate de pacote.** Thunderbird e Firefox foram corrigidos na mesma versão; a v1 pegava o primeiro na ordem da API Hydra, e a v2 pega o primeiro em ordem alfabética. Estado e versão batem.
 3. **RHEL 8, `spice-client-win`.** A Hydra mostrava `0:8.10-1`, e o VEX traz o release completo do pacote-fonte, `0:8.10-1.el8_10`.
 4. **Windows, CVEs só na v2.**
-   - São CVE-2023-44487 (HTTP/2 Rapid Reset), CVE-2025-47827 e um CVE de 2026. O CVRF da Microsoft lista a atualização cumulativa deles; na `exploradas.json` da v1 eles não têm entrada para Windows.
-   - A v2 mostra mais, e nada da v1 ficou de fora.
+   - São CVE-2023-44487 (HTTP/2 Rapid Reset, fornecedor IETF no KEV), CVE-2025-47827 (IGEL) e CVE-2026-111497 (Google Brotli). O CVRF da Microsoft lista a atualização cumulativa do Windows para eles.
+   - A v1 só consultava a Microsoft quando o fornecedor no KEV era "Microsoft" (`construir_dados.py`, linha 677). A v2 olha o CVRF para todo CVE: mostra mais, e nada da v1 ficou de fora.
 
-Antes das explicações, RHEL 8 e Windows Server 2022/2025 ficam abaixo da meta de 98% do plano. Em todos os casos, a diferença é a v2 ter um CVE a mais ou um empate de pacote; estado e versão nunca divergem.
+**Contra as metas do plano** (100% para Debian e Ubuntu; ≥ 98% antes das explicações para Red Hat e Microsoft), sem contar as explicações ficam abaixo: Ubuntu 22.04 (56%) e 24.04 (46%), RHEL 8 (97,6%), Windows Server 2022 (97,2%) e 2025 (95,2%). Com as explicações, só o RHEL 8 fica em 97,6% (um empate de pacote e um sufixo de versão, sem estado divergente).
 
 ## Problemas achados e corrigidos
 
@@ -83,7 +84,7 @@ Antes das explicações, RHEL 8 e Windows Server 2022/2025 ficam abaixo da meta 
 ## Medidas na VM
 
 - **Primeira coleta completa das distros:** Debian 2,8 s, Ubuntu 1.343 s, Red Hat 211 s, MSRC 342 s; publicação em 115 s.
-- **Tamanho:** cada geração do `serve.db` tem 1,4 GB (eram 1,2 GB na fase 1), e o `sources.db` tem 1,1 GB.
+- **Tamanho:** cada geração do `serve.db` tem 1,4 GB e o `sources.db` tem 1,1 GB.
 - **Memória:** o `memory.peak` do coletor chegou a 2 GiB, quase tudo cache de disco, sem OOM.
 - **Páginas:** a busca filtrada por distro e situação leva de 35 a 75 ms no servidor.
 
