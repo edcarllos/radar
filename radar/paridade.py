@@ -100,11 +100,11 @@ def kev(exploradas: Path, serve: Path) -> dict:
                 continue
             if a_t is None or b is None:
                 tipo = "so_v1" if b is None else "so_v2"
-            elif a_t[0] != b[0] or a_t[1] != b[1]:
-                tipo = "estado_ou_versao"
             elif (distros.VERSOES[rel]["familia"] == "ubuntu" and a_t[0] == "t" and b[0] == "d"
                   and a_t[1] == b[1]):
                 tipo = "explicada_uct_retired"
+            elif a_t[0] != b[0] or a_t[1] != b[1]:
+                tipo = "estado_ou_versao"
             elif a_t[0] in ("c", "p") and a_t[2] != b[2]:
                 tipo = "pacote"
             else:
