@@ -52,8 +52,8 @@ services:
     ports:
       - "127.0.0.1:${RADAR_PORTA:-8097}:8080"
     volumes:
-      - ${RADAR_DADOS}/serve:/data/serve:ro
-      - ${RADAR_DADOS}/ctl:/data/ctl:ro
+      # a pasta inteira, só leitura: montar subpastas faria o Docker criá-las como root antes do coletor
+      - ${RADAR_DADOS}:/data:ro
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=5).status != 200)"]
       interval: 30s
