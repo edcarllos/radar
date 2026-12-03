@@ -363,6 +363,7 @@ class App:
         return self.pagina("inicio.html", lingua, caminho, kev=kev, eventos=eventos, epss=epss)
 
     def estado(self) -> dict:
+        self.db.conexao()  # reabre se uma geração nova foi publicada
         try:
             d = json.loads((config.CTL / "estado.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):

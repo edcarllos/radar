@@ -58,7 +58,10 @@ button[type="submit"] { padding: 8px 16px; border: 0; border-radius: 8px; backgr
 .grade-inicio { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; }
 .grade-cve { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
 .lista-layout { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 16px; align-items: start; }
-@media (max-width: 860px) { .grade-inicio, .grade-cve, .lista-layout { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 860px) {
+  .grade-inicio, .grade-cve, .lista-layout { grid-template-columns: minmax(0, 1fr); }
+  .lista-layout > .filtros { order: 2; }  /* no celular, resultados primeiro; a busca do topo já cobre o texto */
+}
 
 .lista-cve { list-style: none; margin: 0; padding: 0; }
 .lista-cve > li { padding: 10px 0; border-top: 1px solid var(--borda); }
