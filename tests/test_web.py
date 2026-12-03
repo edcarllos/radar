@@ -122,5 +122,6 @@ def test_healthz_e_estado(app):
 def test_sem_banco_publicado(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "SERVE", tmp_path)
     a = webapp.App()
-    assert chamar(a, "/healthz")[0] == 503
+    s, _, corpo = chamar(a, "/healthz")
+    assert s == 200 and json.loads(corpo)["dados"] is False
     assert chamar(a, "/pt/")[0] == 503

@@ -233,14 +233,16 @@ def lista(db: Banco, f: consultas.Filtro, limite: int) -> dict:
     if f.p.keys() - {"depois", "limite"}:
         sql_c, args_c = consultas.sql_contagem(f)
         total = db.consultar(sql_c, args_c)[0][0]
-    else:
-        total = db.contagem.get("cves", 0) - (0 if f.get("rejeitados") else db.contagem.get("rejeitados", 0))
+        exato = total <= consultas.LIMITE_CONTAGEM
+    else:  # sem filtro: o total exato vem pronto da publicação
+        total = db.contagem.get("cves", 0) - db.contagem.get("rejeitados", 0)
+        exato = True
     for x in linhas:
         x.pop("chave", None)
         x["id"] = cve.para_id(x.pop("cve"))
         x["kev"] = bool(x["kev"])
         x["ransomware"] = bool(x["ransomware"])
-    return {"total": min(total, consultas.LIMITE_CONTAGEM), "total_mais": total > consultas.LIMITE_CONTAGEM,
+    return {"total": total if exato else consultas.LIMITE_CONTAGEM, "total_mais": not exato,
             "itens": linhas, "proxima": proxima}
 
 
@@ -303,9 +305,10 @@ class App:
         if caminho.startswith("/static/"):
             return self.estatico(caminho)
         if caminho == "/healthz":
-            ok = self.db.conexao() is not None
-            return _json({"ok": ok, "coleta": self.db.meta.get("coleta"), "gerado_em": self.db.meta.get("gerado_em")},
-                         "200 OK" if ok else "503 Service Unavailable", cache="no-store")
+            # só "a API responde": a carga inicial ou uma fonte atrasada não derrubam o healthcheck
+            dados = self.db.conexao() is not None
+            return _json({"ok": True, "dados": dados, "coleta": self.db.meta.get("coleta"),
+                          "gerado_em": self.db.meta.get("gerado_em")}, cache="no-store")
         if caminho == "/api/v1/estado":
             return _json(self.estado(), cache="no-store")
         if caminho in ("/", "/pt", "/en"):

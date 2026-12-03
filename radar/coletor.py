@@ -186,6 +186,9 @@ class Coletor:
     # ---------- laço ----------
     def rodar(self) -> None:
         est = estado.abrir(self.estado_db)
+        with banco.transacao(est):  # coleta que não terminou (kill -9, queda): fica marcada no histórico
+            est.execute("UPDATE coleta SET motivo = motivo || ' (interrompida)' WHERE fim IS NULL "
+                        "AND motivo NOT LIKE '%(interrompida)'")
         self.painel.atualizar(fontes=estado.fontes(est), proxima=_iso(self.proxima()))
         est.close()
         parar = threading.Event()
