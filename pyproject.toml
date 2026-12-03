@@ -15,7 +15,7 @@ select = ["E", "F", "W", "I", "B", "UP", "S", "SIM"]
 ignore = ["S101", "S310", "S608"]  # assert em testes; URLs fixas das fontes; SQL só com nomes internos (valores sempre parametrizados)
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["S"]
+"tests/*" = ["S", "E501"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
