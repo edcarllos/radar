@@ -99,10 +99,16 @@ def montar_fontes(con, cache: Path, clone: Path, fontes_v2: Path | None) -> dict
                 nacionais._gravar(con, a, "n/a", "-")
         con.execute("DELETE FROM alterado")
     if fontes_v2:
-        con.execute("ATTACH DATABASE ? AS v2", (f"file:{fontes_v2}?mode=ro",))
-        con.execute("CREATE TABLE rh_estado AS SELECT * FROM v2.rh_estado")
-        con.commit()
-        con.execute("DETACH DATABASE v2")
+        import sqlite3
+        v2 = sqlite3.connect(f"file:{fontes_v2}?mode=ro&immutable=1", uri=True)
+        sql = v2.execute("SELECT sql FROM sqlite_master WHERE name='rh_estado'").fetchone()[0]
+        cur = v2.execute("SELECT * FROM rh_estado")
+        with banco.transacao(con):
+            con.execute(sql)
+            marcas = ",".join("?" * len(cur.description))
+            while lote := cur.fetchmany(5000):
+                con.executemany(f"INSERT INTO rh_estado VALUES({marcas})", lote)
+        v2.close()
     return st
 
 

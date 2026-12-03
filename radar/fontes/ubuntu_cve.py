@@ -19,6 +19,7 @@ URL = "https://ubuntu.com/security/cves/{cve}.json"
 RENOVAR = timedelta(days=1)
 PRAZO_S = 600
 PARALELO = 4
+LOTE = 8  # o prazo é conferido entre lotes
 
 ESQUEMA = """
 CREATE TABLE IF NOT EXISTS ubu_cve(
@@ -65,10 +66,10 @@ def atualizar(con, _downloads: Path) -> dict:
             vencidos.append(c)
     t0, feitos, falhas = time.monotonic(), 0, 0
     with ThreadPoolExecutor(PARALELO) as ex:
-        for i in range(0, len(vencidos), 40):
+        for i in range(0, len(vencidos), LOTE):
             if time.monotonic() - t0 > PRAZO_S:
                 break
-            lote = vencidos[i:i + 40]
+            lote = vencidos[i:i + LOTE]
             res = []
             for f in [ex.submit(_baixar, c) for c in lote]:
                 try:
