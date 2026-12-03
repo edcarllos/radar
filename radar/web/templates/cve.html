@@ -69,9 +69,39 @@
   {% else %}<p class="sutil">{{ t('cve.sem_cvss') }}</p>{% endif %}
 </section>
 
-<section class="cartao">
+<section class="cartao" id="distros">
   <h2>{{ t('cve.distros') }}</h2>
-  <p class="sutil">{{ t('cve.distros_breve') }}</p>
+  {% if c.distros %}
+  <p class="sutil">{{ t('cve.distros_texto') }}</p>
+  {% for d in c.distros %}
+  <details class="distro"{% if d.pior and d.pior.estado in ('a', 'u', 'd', 't', 'p') %} open{% endif %}>
+    <summary>
+      <span class="distro-nome">{{ d.rotulo }}</span>
+      {% if d.pior %}<span class="selo estado-{{ d.pior.estado }}">{{ t('estado.' ~ d.pior.estado) }}</span>
+      {% if d.pior.versao and d.pior.versao != '-' %}<code>{{ d.pior.pacote }} {{ d.pior.versao }}</code>{% endif %}
+      {% else %}<span class="selo estado-n">{{ t('estado.n') }}</span>{% endif %}
+    </summary>
+    {% if d.pacotes %}
+    <div class="rolagem">
+    <table class="tabela compacta">
+      <caption class="visualmente-oculto">{{ d.rotulo }}</caption>
+      <thead><tr><th scope="col">{{ t('cve.distro_pacote') }}</th><th scope="col">{{ t('cve.distro_pior') }}</th><th scope="col">{{ t('cve.distro_versao') }}</th><th scope="col">{{ t('cve.distro_aviso') }}</th></tr></thead>
+      <tbody>
+      {% for x in d.pacotes %}
+        <tr><td>{{ x.pacote }}{% if x.tipo == 'K' %} <span class="sutil">({{ t('estado.k') }})</span>{% endif %}</td>
+          <td><span class="selo estado-{{ x.estado }}">{{ t('estado.' ~ x.estado) }}</span></td>
+          <td>{% if x.versao and x.versao != '-' %}<code>{{ x.versao }}</code>{% else %}–{% endif %}</td>
+          <td>{% if x.link_aviso %}<a href="{{ x.link_aviso }}" rel="noopener">{{ x.aviso }}</a>{% elif x.aviso %}{{ x.aviso }}{% else %}–{% endif %}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% if d.mais %}<p class="sutil">{{ t('cve.distro_mais', n=d.mais) }}</p>{% endif %}
+    {% endif %}
+    <p class="sutil">{{ t('cve.distro_fonte') }}: <a href="{{ d.url }}" rel="noopener">{{ d.fonte }}</a></p>
+  </details>
+  {% endfor %}
+  {% else %}<p class="sutil">{{ t('cve.distros_nenhuma') }}</p>{% endif %}
 </section>
 
 <div class="grade-cve">

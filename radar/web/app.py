@@ -27,7 +27,7 @@ from urllib.parse import quote
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
-from .. import config, cve
+from .. import config, cve, distros
 from . import consultas, textos
 
 AQUI = Path(__file__).parent
@@ -220,10 +220,54 @@ def detalhe(db: Banco, cve_id: str) -> dict | None:
         "cwes": [{"id": w[0], "fonte": w[1], "tipo": w[2]} for w in cwes],
         "produtos": _produtos(r),
         "referencias": _referencias(r),
+        "distros": correcao(db, n, cve_id),
         "comentarios": [x.get("comment") for x in r.get("vendorComments") or [] if x.get("comment")][:5],
         "eventos": [dict(e) for e in eventos],
         "fonte": "NVD", "aviso_nvd": "This product uses the NVD API but is not endorsed or certified by the NVD.",
     }
+
+
+FONTE_DISTRO = {
+    "debian": ("Debian Security Tracker", "https://security-tracker.debian.org/tracker/{id}"),
+    "ubuntu": ("Ubuntu CVE Tracker (Canonical)", "https://ubuntu.com/security/{id}"),
+    "rhel": ("Red Hat (CC BY 4.0)", "https://access.redhat.com/security/cve/{id}"),
+    "windows": ("Microsoft Security Update Guide", "https://msrc.microsoft.com/update-guide/vulnerability/{id}"),
+}
+
+
+def link_aviso(aviso: str) -> str | None:
+    if aviso.startswith("USN-"):
+        return f"https://ubuntu.com/security/notices/{aviso}"
+    if aviso.startswith("RHSA-"):
+        return f"https://access.redhat.com/errata/{aviso}"
+    if aviso.startswith("KB") and aviso[2:].isdigit():
+        return f"https://support.microsoft.com/help/{aviso[2:]}"
+    if aviso.startswith(("DSA-", "DLA-")):
+        return f"https://security-tracker.debian.org/tracker/{aviso}"
+    return None
+
+
+def correcao(db: Banco, n: int, cve_id: str) -> list[dict]:
+    """Por versão de sistema: o pior caso (como na v1) e as linhas por pacote."""
+    pior = {r["rel"]: dict(r) for r in db.consultar("SELECT rel, estado, versao, pacote FROM cve_distro WHERE cve = ?",
+                                                    (n,))}
+    linhas: dict[str, list] = {}
+    for r in db.consultar("SELECT rel, tipo, pacote, estado, versao, aviso FROM distro WHERE cve = ? "
+                          "ORDER BY rel, estado, pacote", (n,)):
+        linhas.setdefault(r["rel"], []).append(dict(r))
+    out = []
+    for rel, info in distros.VERSOES.items():
+        ls = linhas.get(rel, [])
+        if not ls and rel not in pior:
+            continue
+        ordem = {e: i for i, e in enumerate(distros.ESTADOS)}
+        ls.sort(key=lambda x: (ordem.get(x["estado"], 9), x["pacote"]))
+        for x in ls:
+            x["link_aviso"] = link_aviso(x["aviso"]) if x["aviso"] else None
+        nome, url = FONTE_DISTRO[info["familia"]]
+        out.append({"rel": rel, "rotulo": info["rotulo"], "familia": info["familia"], "pior": pior.get(rel),
+                    "pacotes": ls[:40], "mais": max(len(ls) - 40, 0), "fonte": nome, "url": url.format(id=cve_id)})
+    return out
 
 
 def lista(db: Banco, f: consultas.Filtro, limite: int) -> dict:
@@ -340,7 +384,8 @@ class App:
             if f.get("q") and consultas.id_cve(f.get("q")):
                 return _redirecionar(f"/{lingua}/cve/{consultas.id_cve(f.get('q'))}", permanente=False)
             return self.pagina("cves.html", lingua, caminho, f=f, r=lista(self.db, f, consultas.POR_PAGINA),
-                               ordens=list(consultas.ORDENS), decisoes=list(reversed(DECISOES_LISTA)))
+                               ordens=list(consultas.ORDENS), decisoes=list(reversed(DECISOES_LISTA)),
+                               versoes=distros.VERSOES, situacoes=list(consultas.SITUACOES))
         if m := RE_CVE_ROTA.match(caminho):
             d = detalhe(self.db, m[2]) if cve.valido(m[2]) else None
             if d is None:
