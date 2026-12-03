@@ -163,29 +163,42 @@ def cwes(r: dict) -> list[str]:
 
 
 DIAS_EVENTOS = 90
-GERACOES_GUARDADAS = 2
+
+
+def _atual(serve_dir: Path) -> str | None:
+    try:
+        return os.readlink(serve_dir / "atual")
+    except OSError:
+        return None
 
 
 def _nova_geracao(serve_dir: Path) -> tuple[int, Path]:
+    """Cria gen-N vazia. Antes, apaga tudo o que não é a geração no ar: a anterior e as sobras de uma
+    publicação morta no meio (kill -9 durante a montagem deixa uma gen-N incompleta de ~1,4 GB)."""
     serve_dir.mkdir(parents=True, exist_ok=True)
+    no_ar = _atual(serve_dir)
+    for p in serve_dir.glob("gen-*"):
+        if p.name != no_ar:
+            shutil.rmtree(p, ignore_errors=True)
+    for p in serve_dir.glob(".atual-*"):
+        p.unlink(missing_ok=True)
     nums = [int(p.name[4:]) for p in serve_dir.glob("gen-*") if p.name[4:].isdigit()]
     n = max(nums, default=0) + 1
     pasta = serve_dir / f"gen-{n}"
-    if pasta.exists():
-        shutil.rmtree(pasta)
     pasta.mkdir()
     return n, pasta
 
 
 def _trocar_atual(serve_dir: Path, n: int) -> None:
-    """Troca atômica do link "atual" para gen-N e apaga as gerações antigas (fica a anterior)."""
+    """Troca atômica do link "atual" para gen-N; ficam só ela e a que estava no ar antes."""
+    anterior = _atual(serve_dir)
     tmp = serve_dir / f".atual-{n}"
     tmp.unlink(missing_ok=True)
     os.symlink(f"gen-{n}", tmp)
     os.replace(tmp, serve_dir / "atual")
-    nums = sorted((int(p.name[4:]) for p in serve_dir.glob("gen-*") if p.name[4:].isdigit()), reverse=True)
-    for velho in nums[GERACOES_GUARDADAS:]:
-        shutil.rmtree(serve_dir / f"gen-{velho}", ignore_errors=True)
+    for p in serve_dir.glob("gen-*"):
+        if p.name not in (f"gen-{n}", anterior):
+            shutil.rmtree(p, ignore_errors=True)
 
 
 def montar(destino: Path, fontes_db: Path, estado_db: Path | None, coleta: int, log=print) -> dict:

@@ -83,3 +83,30 @@ def test_pedido_de_atualizacao_e_trava(tmp_path):
 
 def test_saude_sem_pulso(tmp_path):
     assert not coletor.saude(tmp_path)
+
+
+def test_publicacao_morta_no_meio_nao_deixa_sobra(tmp_path, monkeypatch):
+    from radar import publicar
+
+    regs = [registro("CVE-2024-0001")]
+    c = coletor.Coletor(tmp_path, {"nvd": fonte_nvd(regs)})
+    c.coletar("inicial")  # gen-1 no ar
+    serve = tmp_path / "serve"
+    (serve / "gen-2").mkdir()  # sobra de um kill -9 durante a montagem
+    (serve / "gen-2" / "serve.db").write_bytes(b"incompleto")
+    c.fontes = {"nvd": fonte_nvd([registro("CVE-2024-0001", mod="2026-02-01T00:00:00.000")])}
+    r = c.coletar("agenda")
+    assert r["publicada"]["geracao"] == 2
+    assert sorted(p.name for p in serve.glob("gen-*")) == ["gen-1", "gen-2"]
+    assert (serve / "atual").resolve().name == "gen-2"
+    assert (serve / "gen-2" / "serve.db").stat().st_size > 100
+
+    # falha na montagem: a geração no ar continua e alterado fica para a próxima
+    def quebra(*a, **k):
+        raise RuntimeError("disco cheio")
+    monkeypatch.setattr(publicar, "montar", quebra)
+    c.fontes = {"nvd": fonte_nvd([registro("CVE-2024-0001", mod="2026-03-01T00:00:00.000")])}
+    assert c.coletar("agenda")["publicada"] is None
+    assert (serve / "atual").resolve().name == "gen-2"
+    src = banco.abrir(tmp_path / "src" / "sources.db", leitura=True)
+    assert src.execute("SELECT count(*) FROM alterado").fetchone()[0] == 1
