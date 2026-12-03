@@ -19,3 +19,4 @@ ignore = ["S101", "S310", "S608"]  # assert em testes; URLs fixas das fontes; SQ
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
