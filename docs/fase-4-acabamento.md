@@ -30,7 +30,7 @@
 
 - A partir de novembro de 2026. O mês corrente é parcial e recalculado a cada publicação; um mês fechado é calculado uma vez, na primeira publicação depois do fim do mês, e congelado no `state.db` (mesmo conteúdo na URL permanente).
 - Por mês: entradas no KEV (total, ransomware, categoria pela `categorias-kev.json`), EPSS atual delas por faixa, CVEs publicados na NVD por severidade, alertas nacionais e itens curados novos.
-- **Indicadores de ecossistema** (sem nenhum dado de instituição): das entradas no KEV do mês que cada versão de sistema lista como afetadas, quantas têm correção hoje; no Debian e no Ubuntu, quantas tiveram aviso de correção (DSA/DLA, USN) em até 7 e 30 dias da entrada no KEV, e a mediana em dias.
+- **Indicadores de ecossistema** (sem nenhum dado de instituição): das entradas no KEV do mês que cada versão de sistema lista como afetadas, quantas têm correção hoje; no Debian e no Ubuntu, quantas tiveram o primeiro aviso de correção que cita o CVE naquela versão (DSA/DLA pelas listas do salsa, USN) em até 7 e 30 dias da entrada no KEV, e a mediana em dias. Aviso anterior à entrada no KEV conta como 0 dia.
 - **Limites:** o RHEL e o Windows não trazem a data do aviso nas fontes da v2, então só aparece "correção hoje". Correção sem aviso datado conta à parte ("sem aviso datado"). Não há preenchimento retroativo: a v2 só tem histórico próprio desde 03/12/2026; novembro usa as datas dos próprios avisos e do KEV.
 
 ## Acessibilidade e "sem terceiros"

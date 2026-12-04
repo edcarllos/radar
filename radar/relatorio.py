@@ -5,7 +5,8 @@ Por mês (a partir de INICIO):
 - CVEs publicados na NVD (por severidade) e a distribuição do EPSS atual das entradas no KEV;
 - alertas nacionais (CTIR Gov e CAIS) e itens curados vistos pela primeira vez;
 - por versão de sistema, das entradas no KEV do mês que a distro lista como afetadas: correção disponível hoje e,
-  onde o aviso tem data (DSA/DLA no Debian, USN no Ubuntu), em até 7 e 30 dias da entrada no KEV.
+  no Debian e no Ubuntu, se o primeiro aviso de correção que cita o CVE naquela versão (DSA/DLA, USN) saiu em até
+  7 e 30 dias da entrada no KEV (aviso anterior à entrada conta como 0 dia).
   RHEL e Windows não trazem data do aviso nas fontes da v2: só "disponível hoje".
 
 O mês corrente sai parcial e é recalculado a cada publicação. Um mês fechado é calculado uma vez, na primeira
@@ -37,20 +38,35 @@ def meses(hoje: date) -> list[str]:
     return out
 
 
-def _datas_avisos(src) -> dict[str, str]:
+def datas_correcao(src, cves: list[int]) -> dict[tuple[int, str], str]:
+    """(cve, versão) -> data do primeiro aviso de correção que cita o CVE naquela versão:
+    DSA/DLA (lista do salsa: aviso -> CVEs e aviso -> pacote por codinome) no Debian, USN no Ubuntu."""
+    if not cves:
+        return {}
     tem = {r[0] for r in src.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-    out = {}
-    if "deb_aviso" in tem:
-        out.update((a, d[:10]) for a, d in src.execute("SELECT aviso, data FROM deb_aviso") if d)
-    for tabela in ("ubu_usn", "ubu_usn_recente", "ubu_usn_aviso"):
+    marcas = ",".join("?" * len(cves))
+    out: dict[tuple[int, str], str] = {}
+
+    def guardar(c, rel, d):
+        if rel and d and ((c, rel) not in out or d[:10] < out[(c, rel)]):
+            out[(c, rel)] = d[:10]
+
+    for tabela in ("ubu_usn", "ubu_usn_recente"):
         if tabela in tem:
-            out.update((u, p[:10]) for u, p in src.execute(f"SELECT DISTINCT usn, publicado FROM {tabela}") if p)
+            for c, rel, d in src.execute(f"SELECT cve, release, min(publicado) FROM {tabela} WHERE cve IN ({marcas}) "
+                                         "GROUP BY cve, release", cves):
+                guardar(c, rel, d)
+    if {"deb_aviso", "deb_aviso_cve", "deb_aviso_pacote"} <= tem:
+        rel_de = {i["codinome"]: r for r, i in distros.VERSOES.items() if i["familia"] == "debian"}
+        for c, cod, d in src.execute(
+                f"SELECT x.cve, p.codinome, min(a.data) FROM deb_aviso_cve x JOIN deb_aviso_pacote p USING(aviso) "
+                f"JOIN deb_aviso a USING(aviso) WHERE x.cve IN ({marcas}) GROUP BY x.cve, p.codinome", cves):
+            guardar(c, rel_de.get(cod), d)
     return out
 
 
-def montar_mes(con, src, mes: str, hoje: date, datas_aviso: dict | None = None) -> dict:
+def montar_mes(con, src, mes: str, hoje: date) -> dict:
     """`con`: serve.db já montado; `src`: sources.db (datas dos avisos e categorias do KEV)."""
-    datas_aviso = datas_aviso if datas_aviso is not None else _datas_avisos(src)
     ini = f"{mes}-01"
     a, m = int(mes[:4]), int(mes[5:])
     fim = f"{a + (m == 12):04d}-{(m % 12) + 1:02d}-01"
@@ -89,10 +105,7 @@ def montar_mes(con, src, mes: str, hoje: date, datas_aviso: dict | None = None) 
         marcas = ",".join("?" * len(kev_data))
         pior = {(c, r): e for c, r, e in con.execute(
             f"SELECT cve, rel, estado FROM cve_distro WHERE cve IN ({marcas})", list(kev_data))}
-        avisos: dict[tuple, list] = {}
-        for c, r, av in con.execute(f"SELECT cve, rel, aviso FROM distro WHERE estado = 'c' AND aviso != '' "
-                                    f"AND cve IN ({marcas})", list(kev_data)):
-            avisos.setdefault((c, r), []).append(av)
+        datas = datas_correcao(src, list(kev_data))
         for rel, info in distros.VERSOES.items():
             x = {"rel": rel, "familia": info["familia"], "afetados": 0, "corrigidos": 0, "so_pro": 0,
                  "sem_correcao": 0, "ate7": 0, "ate30": 0, "sem_data": 0, "datados": 0, "mediana_dias": None}
@@ -110,11 +123,11 @@ def montar_mes(con, src, mes: str, hoje: date, datas_aviso: dict | None = None) 
                     x["corrigidos"] += 1
                     if info["familia"] not in DATADOS:
                         continue
-                    ds = [datas_aviso[a] for a in avisos.get((c, rel), []) if a in datas_aviso]
-                    if not ds:
+                    d_fix = datas.get((c, rel))
+                    if not d_fix:
                         x["sem_data"] += 1
                         continue
-                    n = max((date.fromisoformat(max(ds)) - date.fromisoformat(d_kev[:10])).days, 0)
+                    n = max((date.fromisoformat(d_fix) - date.fromisoformat(d_kev[:10])).days, 0)
                     dias.append(n)
                     x["datados"] += 1
                     x["ate7"] += n <= 7
@@ -144,12 +157,11 @@ def publicar(con, src, estado_db_con, hoje: date) -> dict:
     if estado_db_con is not None and estado_db_con.execute(
             "SELECT 1 FROM sqlite_master WHERE name='relatorio'").fetchone():
         congelados = {m: json.loads(d) for m, d in estado_db_con.execute("SELECT mes, dados FROM relatorio")}
-    datas = _datas_avisos(src)
     novos = {}
     for mes in meses(hoje):
         d = congelados.get(mes)
         if d is None:
-            d = montar_mes(con, src, mes, hoje, datas)
+            d = montar_mes(con, src, mes, hoje)
             if not d["parcial"]:
                 novos[mes] = d
         con.execute("INSERT INTO relatorio VALUES(?,?,?)", (mes, int(d["parcial"]), json.dumps(d, ensure_ascii=False)))
