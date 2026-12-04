@@ -21,7 +21,7 @@
 - Uma trava de arquivo (`flock`) serializa os pedidos entre os 2 workers e as 8 threads do gunicorn. Coleta em andamento ou pedido na fila: 202, sem criar nada. Menos de 30 min desde o último pedido aceito ou do fim da última coleta: 429 com `Retry-After`. Senão grava a hora em `pedidos/ultimo` e cria `pedidos/atualizar.pedido` com `O_EXCL`.
 - O coletor marca "coletando" antes de apagar o pedido, para o site nunca ver "parado e sem pedido" no meio.
 - A API escreve só em `pedidos/` (montada à parte; o resto de `/data` segue só leitura). O coletor cria a pasta com uid 10001 e a API só sobe depois do coletor saudável.
-- O pedido roda só as fontes incrementais: NVD, KEV, EPSS, curadoria, DSA/DLA e alertas nacionais. Ficam de fora as diárias (Debian, Ubuntu, Red Hat, Microsoft) e as que dependem da ubuntu.com (USN e Ubuntu por CVE): na noite de 03/12 o USN levou 585 s e falhou com só 282 avisos.
+- O pedido roda só as fontes incrementais: NVD, KEV, EPSS, curadoria, DSA/DLA e alertas nacionais. Ficam de fora as diárias (Debian, Ubuntu, Red Hat, Microsoft) e as que dependem da ubuntu.com (USN e Ubuntu por CVE): na noite de 03/12 o USN levou 585 s e falhou com só 282 avisos. Sem elas, o pedido leva cerca de 20 s de fontes mais 113 s de publicação.
 - Nada identifica quem clicou; todos recebem a mesma resposta.
 
 **Teste na VM, contra o gunicorn real:** 100 POSTs simultâneos receberam 202, deixaram um único arquivo de pedido e uma única hora em `pedidos/ultimo`, e geraram 1 coleta. Sem o cabeçalho ou com outra origem: 403.
