@@ -25,7 +25,7 @@ import traceback
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from . import banco, config, convivencia, estado, itens, publicar
+from . import banco, config, convivencia, estado, publicar
 from .fontes import curadoria, debian, dsa, epss, kev, msrc, nacionais, nvd, redhat, ubuntu, ubuntu_cve, usn
 
 INTERVALO = timedelta(hours=2)
@@ -158,7 +158,7 @@ class Coletor:
             lista = None
             with contextlib.suppress(Exception):  # sem a lista, só deixa de explicar um tipo de diferença
                 src = banco.abrir(self.fontes_db, leitura=True)
-                lista = set(itens.cves_curados(itens.Dados(src, _agora().date().isoformat())))
+                lista = set(json.loads(banco.ler_cursor(src, "ubuntu_cve.lista")))  # gravada pela fonte
                 src.close()
             convivencia.executar(est, self._serve_db(), self.downloads, self.pasta_conv, self.pasta_v1,
                                  estado.fontes(est), log=log, lista_ubuntu=lista)
