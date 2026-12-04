@@ -59,6 +59,8 @@ def atualizar(con, _downloads: Path) -> dict:
     agora = datetime.now(UTC)
     d = itens.Dados(con, date.today().isoformat())
     lista = itens.cves_curados(d)
+    with banco.transacao(con):  # a convivência com a v1 (fase 5) usa a lista sem remontar os itens (~1 GB)
+        banco.gravar_cursor(con, "ubuntu_cve.lista", json.dumps(lista))
     vencidos = []
     for c in lista:
         r = con.execute("SELECT obtido FROM ubu_cve WHERE cve=?", (cve.para_int(c),)).fetchone()

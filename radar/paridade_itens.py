@@ -138,7 +138,7 @@ CAMPOS = {
 }
 
 
-def comparar(v1: list[dict], v2: list[dict]) -> dict:
+def comparar(v1: list[dict], v2: list[dict], limite: int | None = 8) -> dict:
     a = {i["id"]: i for i in v1}
     b = {i["id"]: i for i in v2}
     out = {"itens_v1": len(a), "itens_v2": len(b), "so_v1": sorted(set(a) - set(b)), "so_v2": sorted(set(b) - set(a)),
@@ -149,7 +149,8 @@ def comparar(v1: list[dict], v2: list[dict]) -> dict:
             x, y = f(a[i]), f(b[i])
             if json.dumps(x, sort_keys=True, default=list) != json.dumps(y, sort_keys=True, default=list):
                 dif.append({"id": i, "v1": x, "v2": y})
-        out["campos"][nome] = {"iguais": len(set(a) & set(b)) - len(dif), "diferentes": len(dif), "exemplos": dif[:8]}
+        out["campos"][nome] = {"iguais": len(set(a) & set(b)) - len(dif), "diferentes": len(dif),
+                               "exemplos": dif[:limite]}
     return out
 
 
