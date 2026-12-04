@@ -1,0 +1,11 @@
+{
+  "_leia": "Diferenças v1 × v2 conferidas uma a uma (docs/fase-2-distros.md e docs/fase-3-curadoria.md). Só entra aqui o que tem causa comprovada; o resto fica 'não explicada'.",
+  "linhas_rhel": [
+    {"id": "kernel-fragnesia", "rel": ["el8"], "motivo": "RHEL VEX × Hydra: o VEX lista também os kpatch-patch-* corrigidos (RHSA-2026:23470)"},
+    {"id": "libzstd-124851", "rel": ["el9", "el10"], "motivo": "RHEL VEX × Hydra: o Hydra lista pacotes sem correção que o VEX não lista"},
+    {"id": "openjdk-2026-11", "rel": ["el8"], "motivo": "RHEL VEX × Hydra: o VEX não traz a correção do java-1.8.0-ibm (RHSA-2026:102247)"},
+    {"id": "python-tornado-pillow", "rel": ["el8"], "motivo": "RHEL VEX × Hydra: o VEX lista mais componentes afetados sem correção"},
+    {"id": "tomcat-2026-11", "rel": ["el8"], "motivo": "RHEL VEX × Hydra: o VEX lista mais componentes afetados sem correção (log4j* e outros)"}
+  ],
+  "kev": []
+}
