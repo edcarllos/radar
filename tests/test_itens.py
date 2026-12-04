@@ -56,6 +56,81 @@ def test_cais_assinatura_sem_dados():
     assert nacionais.verificar_cais(b"nada assinado") in ("falha", "sem-gpg")
 
 
+# Amostras sintéticas: só a forma do que o CAIS publica, sem o texto dos alertas.
+ARQ = "https://plataforma.rnp.br/arquivos/documents/CAIS-Alerta%2026_11_2026_%20Vulnerabilidade%20cr%C3%ADtica%20"
+U_SEM = ARQ + "CVE-2026-0001%20no%20Navegador.txt?VersionId=v1"
+LISTA = ('<div class="artigoslist alertadocaislist"><p id="artigostitulo">CAIS-Alerta 26/11/2026: Vulnerabilidade '
+         f'CVE-2026-0001 no Navegador</p><p id="artigosdownload"><a href="{U_SEM}">baixar txt</a></p></div>'
+         '<div class="artigoslist alertadocaislist"><p id="artigostitulo">CAIS-Alerta 13/07/2026: Sem link</p></div>')
+SO_ASSINATURA = b"\x89\x02\x4f\x04\x00\x01\x08\x00" + bytes(range(256)) * 2
+
+
+def test_cais_arquivo_so_com_a_assinatura():
+    assert nacionais.so_assinatura(SO_ASSINATURA) and nacionais.so_assinatura(b"\xc2\xc1\x4f")
+    assert nacionais.so_assinatura(b"-----BEGIN PGP SIGNATURE-----\n\nxx\n")
+    for txt in (b"-----BEGIN PGP SIGNED MESSAGE-----\nHash: SHA256\n", b"\xef\xbb\xbf-----BEGIN PGP SIGNED MESSAGE",
+                b"CAIS-Alerta 01/01/2026: texto sem assinatura", b"", b"\xc3\x89 texto"):
+        assert not nacionais.so_assinatura(txt), txt
+    assert nacionais.titulos_cais(LISTA) == {U_SEM: "CAIS-Alerta 26/11/2026: Vulnerabilidade CVE-2026-0001 no Navegador"}
+    a, ass = nacionais.ler_arquivo_cais(SO_ASSINATURA, U_SEM, nacionais.titulos_cais(LISTA)[U_SEM])
+    assert ass == "sem-texto"
+    assert (a["data"], a["titulo"], a["cves"]) == ("2026-11-26", "Vulnerabilidade CVE-2026-0001 no Navegador",
+                                                   ["CVE-2026-0001"])
+    # título da lista com outra data (bloco trocado) ou sem lista: nome do arquivo limpo, nunca o binário
+    for lista in ("CAIS-Alerta 25/11/2026: Outro alerta CVE-2026-0002", None):
+        a, ass = nacionais.ler_arquivo_cais(SO_ASSINATURA, U_SEM, lista)
+        assert (ass, a["titulo"], a["cves"]) == ("sem-texto", "Vulnerabilidade crítica CVE-2026-0001 no Navegador",
+                                                 ["CVE-2026-0001"])
+    u0 = ARQ.replace("cr%C3%ADtica%20", "") + "no%20Servidor_0.txt?VersionId=v2"
+    assert nacionais.ler_arquivo_cais(SO_ASSINATURA, u0)[0]["titulo"] == "Vulnerabilidade no Servidor"
+    # texto assinado sem a linha de título: título da lista, CVEs do texto
+    txt = b"-----BEGIN PGP SIGNED MESSAGE-----\nHash: SHA256\n\nPrezados, CVE-2026-0003.\n-----BEGIN PGP SIGNATURE-----\n"
+    a = nacionais.ler_cais(txt.decode(), U_SEM, "CAIS-Alerta 26/11/2026: Do site")
+    assert (a["titulo"], a["cves"]) == ("Do site", ["CVE-2026-0003"])
+
+
+def test_cais_relido_uma_vez_por_dia():
+    import datetime as dt
+    agora = dt.datetime(2026, 12, 4, 12, tzinfo=dt.UTC)
+    ontem, hoje = "2026-12-03T10:00:00+00:00", "2026-12-04T09:00:00+00:00"
+    assert nacionais._reler_cais("falha", ontem, agora) and nacionais._reler_cais("sem-texto", ontem, agora)
+    assert not nacionais._reler_cais("falha", hoje, agora) and not nacionais._reler_cais("ok", ontem, agora)
+    assert not nacionais._reler_cais("falha", "-", agora) and not nacionais._reler_cais("sem-texto", None, agora)
+
+
+def test_cais_coleta_corrige_alerta_gravado_com_o_nome_do_arquivo(tmp_path, monkeypatch):
+    import datetime as dt
+
+    from radar import rede
+    con = banco.abrir(tmp_path / "s.db")
+    banco.preparar(con, nacionais.ESQUEMA)
+    with banco.transacao(con):  # como a coleta antiga gravou: nome do arquivo, sem CVE, "falha"
+        nacionais._gravar(con, {"url": U_SEM, "fonte": "CAIS/RNP", "data": "2026-11-26", "cves": [],
+                                "titulo": "Vulnerabilidade crítica CVE-2026-0001 no Navegador.txt"}, "falha",
+                          "2026-11-26T12:00:00+00:00")
+    pedidos = []
+
+    def obter(u, **_):
+        pedidos.append(u)
+        return LISTA.encode() if u in nacionais.CAIS_PAGINAS else SO_ASSINATURA
+    monkeypatch.setattr(rede, "obter", obter)
+    r = nacionais._cais(con, dt.datetime(2026, 12, 4, 12, tzinfo=dt.UTC), 0)
+    assert (r["lidos"], r["mudaram"], r["assinaturas"]) == (1, 1, {"sem-texto": 1})
+    linha = con.execute("SELECT titulo, cves, assinatura FROM alerta WHERE url=?", (U_SEM,)).fetchone()
+    assert tuple(linha) == ("Vulnerabilidade CVE-2026-0001 no Navegador", '["CVE-2026-0001"]', "sem-texto")
+    # na mesma hora não relê; o arquivo só é pedido de novo no dia seguinte
+    pedidos.clear()
+    assert nacionais._cais(con, dt.datetime(2026, 12, 4, 13, tzinfo=dt.UTC), 0)["lidos"] == 0
+    assert U_SEM not in pedidos
+    # o CAIS publica o mesmo arquivo com texto (outra versão): o "sem-texto" sai da lista
+    with banco.transacao(con):
+        nacionais._gravar(con, {"url": U_SEM.replace("v1", "v2").replace(".txt", "_0.txt"), "fonte": "CAIS/RNP",
+                                "data": "2026-11-26", "titulo": "Vulnerabilidade CVE-2026-0001 no Navegador",
+                                "cves": ["CVE-2026-0001"]}, "ok", "2026-12-05T12:00:00+00:00")
+    itens_a, _ = nacionais.alertas(con, "2026-12-05")
+    assert [a["assinatura"] for a in itens_a] == ["ok"]
+
+
 def test_ubuntu_reduzir():
     d = {"id": "CVE-2026-0001", "cvss3": 9.8, "priority": "high",
          "impact": {"baseMetricV3": {"cvssV3": {"vectorString": "CVSS:3.1/AV:N"}}},

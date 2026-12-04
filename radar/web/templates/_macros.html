@@ -8,6 +8,10 @@
 {% macro selo_kev(t, ransomware=false) -%}
 <span class="selo selo-kev">KEV{% if ransomware %} · ransomware{% endif %}</span>
 {%- endmacro %}
+{# Situação da assinatura PGP de um alerta do CAIS; CTIR e "sem-gpg" não levam selo. #}
+{% macro selo_assinatura(assinatura, t) -%}
+{% if assinatura == 'ok' %}<span class="selo tom-ok">{{ t('alertas.assinado') }}</span>{% elif assinatura == 'falha' %}<span class="selo tom-critico">{{ t('alertas.assinatura_falhou') }}</span>{% elif assinatura == 'sem-texto' %}<span class="selo">{{ t('alertas.sem_texto') }}</span>{% endif %}
+{%- endmacro %}
 {% macro selo_ransomware() -%}
 <span class="selo selo-kev">ransomware</span>
 {%- endmacro %}

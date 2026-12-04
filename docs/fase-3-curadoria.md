@@ -37,7 +37,7 @@ A chave pública do CAIS fica no repositório (`radar/dados/cais-pgp.gpg`), com 
 E8A1 B0C9 FE03 5C07 99B0  CCFA E33A 7507 5B08 030A   (criada em 11/06/2026, vence em 10/06/2031)
 ```
 
-**Confirme essa impressão digital por um canal do próprio CAIS antes da publicação.** A conferência usa `gpgv` (na imagem) e aceita só assinatura válida dessa chave. Um dos alertas (Chrome, 26/11) publica só o pacote de assinatura, sem o texto assinado; a v1 também o marca como falha.
+**Confirme essa impressão digital por um canal do próprio CAIS antes da publicação.** A conferência usa `gpgv` (na imagem) e aceita só assinatura válida dessa chave. Um dos alertas (Chrome, 26/11) publica só o pacote de assinatura, sem o texto assinado. A v1 o marca como falha e usa o nome do arquivo como título. A v2 separa esse caso: estado `sem-texto`, selo neutro "arquivo sem o texto", título e CVEs da própria lista do CAIS (só quando a data da lista bate com a do arquivo) e nada lido do arquivo. O alerta é relido uma vez por dia e sai da lista quando o CAIS publica o mesmo arquivo com texto.
 
 ## Regras (iguais à v1)
 

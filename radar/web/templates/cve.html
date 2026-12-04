@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import decisao, cvss, situacao, prazo, selo_kev %}
+{% from "_macros.html" import decisao, cvss, situacao, prazo, selo_kev, selo_assinatura %}
 {% block titulo %}{{ c.id }} · {{ t('site.nome') }}{% endblock %}
 {% block conteudo %}
 <article class="cve">
@@ -92,7 +92,7 @@
   {% endif %}
   {% if c.alertas %}
   <h3>{{ t('alertas.titulo') }}</h3>
-  <ul class="lista">{% for a in c.alertas %}<li class="linha"><div class="linha-meta"><span class="selo">{{ a.fonte }}</span>{% if a.assinatura == 'ok' %}<span class="selo tom-ok">{{ t('alertas.assinado') }}</span>{% endif %}<span class="linha-data">{{ a.data|data(lingua) }}</span></div><a class="linha-titulo" href="{{ a.url }}" rel="noopener" lang="pt-BR">{{ a.titulo }}</a></li>{% endfor %}</ul>
+  <ul class="lista">{% for a in c.alertas %}<li class="linha"><div class="linha-meta"><span class="selo">{{ a.fonte }}</span>{{ selo_assinatura(a.assinatura, t) }}<span class="linha-data">{{ a.data|data(lingua) }}</span></div><a class="linha-titulo" href="{{ a.url }}" rel="noopener" lang="pt-BR">{{ a.titulo }}</a></li>{% endfor %}</ul>
   {% endif %}
 </section>
 {% endif %}

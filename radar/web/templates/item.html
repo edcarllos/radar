@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import decisao, situacao, linha_estado, prazo, selo_kev %}
+{% from "_macros.html" import decisao, situacao, linha_estado, prazo, selo_kev, selo_assinatura %}
 {% block titulo %}{{ i.titulo }} · {{ t('site.nome') }}{% endblock %}
 {% block conteudo %}
 <article class="cve item">
@@ -124,7 +124,7 @@
 {% if i.alertas_nacionais %}
 <section class="cartao">
   <h2>{{ t('alertas.titulo') }}</h2>
-  <ul class="lista">{% for a in i.alertas_nacionais %}<li class="linha"><div class="linha-meta"><span class="selo">{{ a.fonte }}</span>{% if a.assinatura == 'ok' %}<span class="selo tom-ok">{{ t('alertas.assinado') }}</span>{% endif %}<span class="linha-data">{{ a.data|data(lingua) }}</span></div><a class="linha-titulo" href="{{ a.url }}" rel="noopener" lang="pt-BR">{{ a.titulo }}</a></li>{% endfor %}</ul>
+  <ul class="lista">{% for a in i.alertas_nacionais %}<li class="linha"><div class="linha-meta"><span class="selo">{{ a.fonte }}</span>{{ selo_assinatura(a.assinatura, t) }}<span class="linha-data">{{ a.data|data(lingua) }}</span></div><a class="linha-titulo" href="{{ a.url }}" rel="noopener" lang="pt-BR">{{ a.titulo }}</a></li>{% endfor %}</ul>
 </section>
 {% endif %}
 
