@@ -23,7 +23,15 @@ Dia não comparável (abaixo) fica registrado, mas não conta para os 5 dias nem
 
 Se o `exploradas.json` ainda não for da mesma coleta, a comparação espera a próxima checagem, sem outra coleta completa.
 
-**Quando o dia é comparável:** a v1 coletou na mesma data local da v2 e as duas usam a mesma versão do catálogo KEV.
+**Quando o dia é comparável:** as três coisas abaixo valem juntas.
+
+- A v1 coletou na mesma data local da v2.
+- As duas usam a mesma versão do catálogo KEV.
+- A coleta `convivencia` da v2 começou até 3 h antes ou depois da hora da coleta da v1. Isso cobre o dia do deploy, um reinício e um `exploradas.json` atrasado.
+
+**Dias, não linhas:** o critério conta as comparações em sequência. Um dia em que a v1 não publicou simplesmente não aparece, e a lista `dias` no `/api/v1/convivencia` mostra os buracos.
+
+**Reclassificação:** ao subir, o coletor aplica as explicações atuais aos dias já gravados. Quando uma diferença é investigada e a causa entra no `convivencia_explicadas.json` (ou numa regra), o dia que estava "sujo" vira limpo. O contexto de cada dia fica gravado junto: fontes da v1 fora, EPSS conferido e lista da Ubuntu por CVE.
 
 **Primeiro o bruto, depois as explicações.** Cada diferença sai bruta e só conta como explicada quando tem causa comprovada:
 
@@ -33,7 +41,7 @@ Se o `exploradas.json` ainda não for da mesma coleta, a comparação espera a p
 | Prioridade da Ubuntu só na v2 | mesma causa |
 | Prioridade da Ubuntu só na v1 | nenhum CVE do item está na lista da Ubuntu por CVE (mesma regra nas duas versões), então a v1 tirou o valor de uma cópia antiga do cache |
 | EPSS diferente | só o EPSS difere e o valor da v1 é **exatamente** o do arquivo datado do dia anterior (`epss_scores-AAAA-MM-DD.csv.gz`, baixado na hora) |
-| Fonte da v1 fora | a própria v1 marca a fonte "falhou nesta coleta" ou "desatualizada" em `fontes_estado`; vale só para a família que essa fonte alimenta (Ubuntu, Debian, RHEL, Windows) |
+| Fonte da v1 fora (só no KEV) | a própria v1 marca a fonte "falhou nesta coleta" ou "desatualizada" em `fontes_estado`. Vale só para o KEV da família que a fonte alimenta: OVAL, UCT e USN no Ubuntu; tracker no Debian; Red Hat; Microsoft. O dia fica marcado "não validado" nessa família. Nos itens não há regra assim: na primeira comparação ela escondia casos em que a v1 era o lado mais novo |
 | RHEL VEX × Hydra e casos do KEV | lista fixa em `radar/convivencia_explicadas.json`, conferida uma a uma nas fases 2 e 3 (5 itens no RHEL; empate Thunderbird/Firefox e sufixo do `spice-client-win` no KEV) |
 | KEV, tipos já classificados | Ubuntu `retired/` do UCT e fornecedor fora da Microsoft (fase 2) |
 
@@ -41,38 +49,46 @@ Todo o resto fica "não explicada" até alguém olhar.
 
 **Onde ver:**
 
-- `/api/v1/convivencia`: os últimos 30 resumos e o estado do critério (`dias_limpos_seguidos`, `inclui_patch_tuesday`, `fechado`).
-- `/api/v1/status` (vigia → Telegram de operação): avisa quando o último dia comparável tem diferença não explicada (`convivencia-<coleta>`) ou quando passam 36 h sem comparação (`convivencia-parada`).
+- `/api/v1/convivencia`: os últimos 30 resumos e o estado do critério (`dias_limpos_seguidos`, `dias`, `inclui_patch_tuesday`, `patch_tuesday_sem_microsoft_na_v1`, `nao_validado`, `fechado`).
+- `/api/v1/status` (vigia → Telegram de operação): avisa quando o último dia comparável tem diferença não explicada (`convivencia-<dia>`) ou quando passam 36 h sem comparação (`convivencia-parada`).
+
+**Patch Tuesday:** só conta se, no dia da sequência que o pega, a Microsoft da v1 estava em dia. Senão o Windows não foi validado: o critério não fecha e marca `patch_tuesday_sem_microsoft_na_v1`.
 
 ## Primeira comparação (03/12, antes da coleta alinhada)
 
-v1 `2026-12-03T09:36-03:00` contra a produção da v2 às 22:42, 13 h depois. **Não comparável:** catálogo KEV 2026.11.30 na v1 e 2026.12.03 na v2.
+v1 `2026-12-03T09:36-03:00` contra a produção da v2, 13 h depois, pelo caminho real (`nova_coleta_v1`, `executar`, `painel`), com um `state.db` temporário e os bancos de produção só para leitura. **Não comparável:** catálogo KEV 2026.11.30 na v1 e 2026.12.03 na v2, e defasagem de 13,3 h.
 
-**Bruto:** 136 diferenças.
-
-**Explicadas: 117**, assim:
+**Bruto:** 136 diferenças. **Explicadas: 111**, assim:
 
 | Explicação | Quantas |
 |---|---|
 | KEV, UCT `retired/` | 84 |
 | KEV, fornecedor fora da Microsoft | 10 |
-| Linhas Ubuntu dos itens com a Ubuntu por CVE da v1 em falha nesta coleta | 6 |
 | RHEL VEX × Hydra (lista fixa, itens) | 4 |
 | EPSS do dia anterior na v1 (conferido no arquivo de 02/12) | 4 |
 | Prioridade da Ubuntu: sem o arquivo na v1 (2) ou cache antigo da v1 (2) | 4 |
 | KEV RHEL (lista fixa: empate de pacote e `spice-client-win`) | 3 |
 | Ubuntu "não verificado" na v1 | 2 |
 
-**Não explicadas: 19**, a conferir no primeiro dia comparável. Devem vir da defasagem de 13 h ou da carga em andamento:
+**Não explicadas: 25**, a conferir no primeiro dia comparável:
 
-- **3 itens só na v2** (`nvd-veeam`, `nvd-zabbix`, `nvd-zimbra`) e os CVEs e textos do `nvd-grafana`: CVEs que a NVD publicou depois da coleta da v1.
-- **9 linhas RHEL e 1 linha Debian/Ubuntu** (`sistema-base-2026-11`): na coleta 16, mais perto da v1, só as linhas RHEL fixas diferiam.
-- **Prioridade da Ubuntu ausente na v2** em `gitlab-cicd-regex` e `kernel-nfsd-oob-99362`: os CVEs estão entre os 27 que a carga inicial da Ubuntu por CVE ainda não baixou (808 de 835).
-- **KEV CVE-2026-48710 (starlette) no Ubuntu 24.04 e 26.04:** a v1 diz "sem correção", a v2 "em triagem". O KEV do Ubuntu na v1 vem do OVAL e do UCT (em dia na v1), então a falha das páginas por CVE não explica isso.
+| Diferença | Pista |
+|---|---|
+| 3 itens só na v2 (`nvd-veeam`, `nvd-zabbix`, `nvd-zimbra`), CVEs e textos do `nvd-grafana` | CVEs que a NVD publicou depois da coleta da v1 |
+| 9 linhas RHEL | na coleta 16, mais perto da v1, só as linhas RHEL fixas diferiam |
+| `email-dovecot-sogo-sympa`, `cyrus-sasl2` no Ubuntu: a v2 traz USN-9275-1 | aviso publicado depois da coleta da v1 |
+| `exim4-dla-4940` no Ubuntu: **a v1 tem a versão mais nova** (4.97-4ubuntu4.8 contra 4.7) | a investigar na v2 |
+| `ruby-rails-2026-11` no Ubuntu: **a v2 perdeu o aviso USN-9176-1** na linha corrigida | a investigar na v2 |
+| `libzstd-124851` e `postgresql-2026-11` no Ubuntu 24.04: v1 "em triagem", v2 "sem correção" | a investigar |
+| `kernel-nfsd-oob-99362` e a prioridade da Ubuntu do `gitlab-cicd-regex` | CVEs entre os 27 que a carga inicial da Ubuntu por CVE ainda não baixou (808 de 835) |
+| `sistema-base-2026-11`, uma linha Debian/Ubuntu | a investigar |
+| KEV CVE-2026-48710 (starlette), Ubuntu 24.04 e 26.04: v1 "sem correção", v2 "em triagem" | o KEV do Ubuntu na v1 vem do OVAL e do UCT, em dia na v1 |
+
+**Memória:** a comparação em si fica em cerca de 30 MB. Montar a lista da Ubuntu por CVE com `itens.Dados` levava o processo a 956 MB; agora a fonte grava a lista no cursor e a convivência só lê. O `paridade.kev` passou a ler só as linhas dos CVEs do KEV.
 
 ## Atenção
 
-- A **Microsoft na v1** está "desatualizada" desde 27/11. Enquanto ela continuar assim, as diferenças do Windows contam como explicadas pela fonte da v1, e o Patch Tuesday de 08/12 não valida a paridade do Windows. Se a fonte da v1 não voltar até 09/12, a decisão sobre esse ponto do critério fica com você.
+- A **Microsoft na v1** está "desatualizada" desde 27/11. Enquanto ela continuar assim, as diferenças do Windows no KEV contam como explicadas pela fonte da v1, mas o critério **não fecha**: o Patch Tuesday exige a Microsoft da v1 em dia. Se a fonte da v1 não voltar até 09/12, a decisão sobre esse ponto fica com você. Mexer na v1 também depende da sua confirmação.
 
 ## Falta nesta fase
 
