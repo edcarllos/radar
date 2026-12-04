@@ -7,7 +7,10 @@ permite obras derivadas e o do CAIS reserva os direitos (na v1, o modo público 
   lista são relidos uma vez por dia (o CTIR atualiza alertas). 1 pedido por segundo; 3 falhas seguidas param.
 - CAIS/RNP: páginas 1 e 2 da lista e cada alerta novo (o link muda a cada versão). A assinatura PGP é conferida com
   `gpgv` e a chave pública do CAIS guardada no repositório (`radar/dados/cais-pgp.gpg`), com a impressão digital
-  fixada abaixo: "ok", "falha" ou "sem-gpg".
+  fixada abaixo: "ok", "falha" ou "sem-gpg". Quando o arquivo publicado traz só a assinatura, sem o texto
+  (aconteceu em 26/11/2026), fica "sem-texto": título e CVEs vêm da própria lista do CAIS e nada do arquivo é lido.
+  Esse alerta é relido uma vez por dia, como os de assinatura que não conferiu, e some quando o CAIS publica o mesmo
+  arquivo com texto.
 """
 
 import datetime as dt
@@ -39,7 +42,7 @@ CREATE TABLE IF NOT EXISTS alerta(
   data TEXT,                   -- AAAA-MM-DD (CTIR: última atualização)
   titulo TEXT NOT NULL,
   cves TEXT NOT NULL,          -- JSON
-  assinatura TEXT NOT NULL,    -- ok | falha | sem-gpg | n/a
+  assinatura TEXT NOT NULL,    -- ok | falha | sem-gpg | sem-texto | n/a
   obtido TEXT NOT NULL,
   falhou TEXT                  -- último erro de leitura (o alerta é tentado de novo no dia seguinte)
 ) WITHOUT ROWID;
@@ -64,6 +67,28 @@ def links_cais(pagina_html: str) -> list[str]:
     return out
 
 
+def titulos_cais(pagina_html: str) -> dict[str, str]:
+    """Título que a lista do CAIS mostra para cada link, lido do mesmo bloco `artigoslist` do link."""
+    out = {}
+    for bloco in re.split(r'<div class="artigoslist', pagina_html)[1:]:
+        t = re.search(r'id="artigostitulo"[^>]*>(.*?)</p>', bloco, re.S)
+        u = RE_LINK.search(bloco)
+        if t and u:
+            out.setdefault(html.unescape(u.group(0)), _limpar(html.unescape(re.sub(r"<[^>]+>", "", t.group(1))), 300))
+    return out
+
+
+def so_assinatura(dados: bytes) -> bool:
+    """Arquivo com a assinatura e sem o texto assinado: pacote de assinatura OpenPGP binário (formato antigo 0x88-0x8a
+    ou novo 0xc2) ou bloco "BEGIN PGP SIGNATURE" sozinho."""
+    inicio = dados.lstrip(b"\xef\xbb\xbf \t\r\n")[:40]
+    return bool(inicio) and (inicio[0] in (0x88, 0x89, 0x8A, 0xC2) or inicio.startswith(b"-----BEGIN PGP SIGNATURE"))
+
+
+def _sem_prefixo(s: str) -> str:
+    return re.sub(r"^CAIS-Alerta\s*[\d/_-]+\s*[:\-–]?\s*", "", s).strip()
+
+
 def _data(texto: str) -> str | None:
     m = re.search(r"(\d{2})[/_-](\d{2})[/_-](\d{4})", texto)
     if not m:
@@ -74,8 +99,10 @@ def _data(texto: str) -> str | None:
         return None
 
 
-def ler_cais(texto: str, url: str = "") -> dict:
-    """Data, título e CVEs de um alerta do CAIS (texto assinado em PGP). O resumo não é guardado."""
+def ler_cais(texto: str, url: str = "", titulo_lista: str | None = None) -> dict:
+    """Data, título e CVEs de um alerta do CAIS (texto assinado em PGP). O resumo não é guardado.
+    Sem linha de título no texto (ou sem texto), o título vem da lista do CAIS quando a data dela bate com a do nome
+    do arquivo; senão, do nome do arquivo sem prefixo, data, ".txt" e sufixo "_N"."""
     linhas = [x.rstrip() for x in texto.replace("\r", "").split("\n")]
     corpo, dentro = [], False
     for x in linhas:
@@ -87,11 +114,24 @@ def ler_cais(texto: str, url: str = "") -> dict:
         if dentro or not x.startswith("-----BEGIN PGP SIGNED"):
             corpo.append(x)
     titulo_l = next((x for x in corpo if x.startswith("CAIS-Alerta")), "")
-    titulo = re.sub(r"^CAIS-Alerta\s*[\d/_-]+\s*[:\-–]?\s*", "", titulo_l).strip()
+    titulo = _sem_prefixo(titulo_l)
     nome_arq = unquote(urlparse(url).path.rsplit("/", 1)[-1]) if url else ""
-    return {"fonte": "CAIS/RNP", "data": _data(titulo_l) or _data(nome_arq),
-            "titulo": _limpar(titulo or nome_arq, 200), "cves": sorted(set(RE_CVE.findall("\n".join(corpo)))),
-            "url": url}
+    data = _data(titulo_l) or _data(nome_arq)
+    cves = set(RE_CVE.findall("\n".join(corpo)))
+    if not titulo:
+        lista = titulo_lista if titulo_lista and (not _data(nome_arq) or _data(titulo_lista) == _data(nome_arq)) else ""
+        titulo = _sem_prefixo(lista) or re.sub(r"(_\d+)?\.txt$", "", _sem_prefixo(nome_arq), flags=re.I).strip()
+        data = data or _data(lista)
+        if not cves:
+            cves = set(RE_CVE.findall(titulo))
+    return {"fonte": "CAIS/RNP", "data": data, "titulo": _limpar(titulo, 200), "cves": sorted(cves), "url": url}
+
+
+def ler_arquivo_cais(dados: bytes, url: str, titulo_lista: str | None = None) -> tuple[dict, str]:
+    """(alerta, assinatura) de um arquivo baixado do CAIS. Se o arquivo traz só a assinatura, nada dele é lido."""
+    if so_assinatura(dados):
+        return ler_cais("", url, titulo_lista), "sem-texto"
+    return ler_cais(dados.decode("utf-8", "replace"), url, titulo_lista), verificar_cais(dados)
 
 
 def verificar_cais(dados: bytes) -> str:
@@ -173,6 +213,17 @@ def _pode_tentar(con, url: str, agora: dt.datetime) -> bool:
     return agora - dt.datetime.fromisoformat(r[0].split()[0]) >= RELER
 
 
+def _reler_cais(assinatura: str, obtido: str, agora: dt.datetime) -> bool:
+    """Alerta do CAIS já lido que vale ler de novo, uma vez por dia: assinatura que não conferiu (pode ter sido falha
+    passageira) ou arquivo sem o texto (o título da lista pode mudar)."""
+    if assinatura not in ("falha", "sem-texto"):
+        return False
+    try:
+        return agora - dt.datetime.fromisoformat(obtido) >= RELER
+    except (TypeError, ValueError):
+        return False
+
+
 def _ctir(con, agora: dt.datetime, pausa: float) -> dict:
     ano = agora.astimezone().year
     links: list[str] = []
@@ -214,10 +265,12 @@ def _ctir(con, agora: dt.datetime, pausa: float) -> dict:
 
 def _cais(con, agora: dt.datetime, pausa: float) -> dict:
     links: list[str] = []
+    titulos: dict[str, str] = {}
     for i, p in enumerate(CAIS_PAGINAS):
         try:
-            links += [u for u in links_cais(rede.obter(p, tentativas=3, timeout=60).decode("utf-8", "replace"))
-                      if u not in links]
+            pagina = rede.obter(p, tentativas=3, timeout=60).decode("utf-8", "replace")
+            links += [u for u in links_cais(pagina) if u not in links]
+            titulos = titulos_cais(pagina) | titulos
         except rede.ErroFonte:
             if i == 0:
                 raise
@@ -227,8 +280,8 @@ def _cais(con, agora: dt.datetime, pausa: float) -> dict:
     lidos = mudaram = 0
     assinaturas: dict[str, int] = {}
     for u in links:
-        r = con.execute("SELECT titulo FROM alerta WHERE url=?", (u,)).fetchone()
-        if (r and r[0]) or not _pode_tentar(con, u, agora):
+        r = con.execute("SELECT titulo, assinatura, obtido FROM alerta WHERE url=?", (u,)).fetchone()
+        if (r and r[0] and not _reler_cais(r[1], r[2], agora)) or not _pode_tentar(con, u, agora):
             continue
         try:
             dados = rede.obter(u, tentativas=2, timeout=60)
@@ -236,8 +289,7 @@ def _cais(con, agora: dt.datetime, pausa: float) -> dict:
             with banco.transacao(con):
                 _falhou(con, u, "CAIS/RNP", iso, str(e))
             continue
-        a = ler_cais(dados.decode("utf-8", "replace"), u)
-        ass = verificar_cais(dados)
+        a, ass = ler_arquivo_cais(dados, u, titulos.get(u))
         assinaturas[ass] = assinaturas.get(ass, 0) + 1
         lidos += 1
         if a["data"]:
@@ -261,6 +313,11 @@ def atualizar(con, _downloads: Path, pausa: float = 1.0) -> dict:
     return out
 
 
+def _arquivo_cais(url: str) -> str:
+    """Nome do arquivo do alerta sem a versão (`?VersionId=`) e sem o sufixo "_N" antes de ".txt"."""
+    return re.sub(r"(_\d+)?\.txt$", ".txt", unquote(urlparse(url).path), flags=re.I)
+
+
 def alertas(con, data: str) -> tuple[list[dict], list[dict]]:
     """(alertas para os itens, todos do CTIR) como na v1: CAIS dos últimos 120 dias e CTIR do ano corrente
     lidos; para os itens, o CTIR também só dos últimos 120 dias. Mais novos primeiro."""
@@ -272,6 +329,9 @@ def alertas(con, data: str) -> tuple[list[dict], list[dict]]:
     lim = (dt.date.fromisoformat(data) - dt.timedelta(days=120)).isoformat()
     todos = [{"fonte": f, "data": d, "titulo": t, "cves": json.loads(c), "url": u, "assinatura": a}
              for f, d, t, c, u, a in linhas]
+    # Arquivo sem o texto sai quando o CAIS publica o mesmo arquivo (outra versão, ou com sufixo "_N") com texto.
+    com_texto = {_arquivo_cais(a["url"]) for a in todos if a["fonte"] == "CAIS/RNP" and a["assinatura"] != "sem-texto"}
+    todos = [a for a in todos if a["assinatura"] != "sem-texto" or _arquivo_cais(a["url"]) not in com_texto]
     cais = [a for a in todos if a["fonte"] == "CAIS/RNP" and a["data"] >= lim]
     ctir = sorted((a for a in todos if a["fonte"] == "CTIR Gov"), key=lambda a: a["data"], reverse=True)
     itens = sorted(cais + [a for a in ctir if a["data"] >= lim], key=lambda a: a["data"], reverse=True)

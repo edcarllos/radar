@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_macros.html" import selo_assinatura %}
 {% block titulo %}{{ t('alertas.titulo') }} · {{ t('site.nome') }}{% endblock %}
 {% block conteudo %}
 <header class="cabeca">
@@ -32,7 +33,7 @@
       </div>
       <div class="linha-selos">
         <span class="selo">{{ a.fonte }}</span>
-        {% if a.assinatura == 'ok' %}<span class="selo tom-ok">{{ t('alertas.assinado') }}</span>{% elif a.assinatura == 'falha' %}<span class="selo tom-critico">{{ t('alertas.assinatura_falhou') }}</span>{% endif %}
+        {{ selo_assinatura(a.assinatura, t) }}
       </div>
     </li>
   {% endfor %}

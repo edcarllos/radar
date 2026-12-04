@@ -165,3 +165,17 @@ def test_prazo_nos_tres_casos(lingua):
     assert str(macro(None, "2026-12-04", t, lingua)).strip() == ""
     ilegivel = str(macro("2026-13-40", "2026-12-04", t, lingua))
     assert t("prazo.rotulo") in ilegivel and t("prazo.hoje") not in ilegivel and "tom-critico" not in ilegivel
+
+
+def test_selo_da_assinatura_do_cais():
+    from jinja2 import Environment, FileSystemLoader
+
+    from radar.web.textos import Textos
+    env = Environment(loader=FileSystemLoader(Path(__file__).parent.parent / "radar" / "web" / "templates"),
+                      autoescape=True)
+    tpl = env.from_string('{% from "_macros.html" import selo_assinatura %}{{ selo_assinatura(a, t) }}')
+    pt = Textos("pt")
+    assert "tom-ok" in tpl.render(a="ok", t=pt) and "tom-critico" in tpl.render(a="falha", t=pt)
+    assert tpl.render(a="sem-texto", t=pt) == '<span class="selo tom-info">arquivo sem o texto</span>'
+    assert "file has no text" in tpl.render(a="sem-texto", t=Textos("en"))
+    assert tpl.render(a="n/a", t=pt).strip() == "" and tpl.render(a="sem-gpg", t=pt).strip() == ""

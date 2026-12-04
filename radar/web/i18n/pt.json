@@ -221,6 +221,7 @@
   "alertas.alerta": "Alerta",
   "alertas.assinado": "assinatura PGP conferida",
   "alertas.assinatura_falhou": "assinatura não conferiu",
+  "alertas.sem_texto": "arquivo sem o texto",
   "alertas.mais": "e mais {n}",
   "fontes.titulo": "Fontes e saúde",
   "fontes.desc": "De onde vêm os dados, com que idade e sob qual licença. Se uma fonte falha, os últimos dados bons dela continuam no ar.",

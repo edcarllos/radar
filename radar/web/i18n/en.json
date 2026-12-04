@@ -221,6 +221,7 @@
   "alertas.alerta": "Alert",
   "alertas.assinado": "PGP signature verified",
   "alertas.assinatura_falhou": "signature did not verify",
+  "alertas.sem_texto": "file has no text",
   "alertas.mais": "and {n} more",
   "fontes.titulo": "Sources and health",
   "fontes.desc": "Where the data comes from, how old it is and under which license. If a source fails, its last good data stays online.",
