@@ -9,20 +9,36 @@
   <a href="/{{ lingua }}/alertas"{% if not p.fonte %} aria-current="page"{% endif %}>{{ t('filtro.qualquer') }}</a>
   {% for k, v in fontes_alerta.items() %}<a href="/{{ lingua }}/alertas?fonte={{ k }}"{% if p.fonte == k %} aria-current="page"{% endif %}>{{ v }}</a>{% endfor %}
 </nav>
-{% if alertas %}
-<ul class="lista lista-soltas">
-{% for a in alertas %}
-  <li class="linha">
-    <div class="linha-meta">
-      <span class="selo">{{ a.fonte }}</span>
-      {% if a.assinatura == 'ok' %}<span class="selo tom-ok">{{ t('alertas.assinado') }}</span>{% elif a.assinatura == 'falha' %}<span class="selo tom-critico">{{ t('alertas.assinatura_falhou') }}</span>{% endif %}
-      <span class="linha-data">{{ a.data|data(lingua) }}</span>
-    </div>
-    <a class="linha-titulo" href="{{ a.url }}" rel="noopener" lang="pt-BR">{{ a.titulo }}</a>
-    {% if a.cves %}<div class="linha-detalhe">{{ t('col.cves') }}: {% for c in a.cves[:8] %}<a class="id" href="/{{ lingua }}/cve/{{ c }}">{{ c }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{% if a.cves|length > 8 %} {{ t('alertas.mais', n=a.cves|length - 8) }}{% endif %}</div>{% endif %}
-  </li>
-{% endfor %}
+{% if meses %}
+{% macro nome_mes(m) %}{% if m|length == 7 %}{{ t('mes.titulo', mes=t('mes.' ~ m[5:7]|int), ano=m[:4]) }}{% else %}{{ m }}{% endif %}{% endmacro %}
+<p class="total">{{ t('alertas.total_1') if alertas|length == 1 else t('alertas.total_n', n=alertas|length|milhar(lingua)) }}</p>
+{% if meses|length > 1 %}
+<nav aria-label="{{ t('alertas.meses') }}">
+<ul class="sumario">
+  {% for m, g in meses %}<li><a href="#mes-{{ m }}">{{ nome_mes(m) }} <span class="sumario-n">{{ g|length }}</span></a></li>{% endfor %}
 </ul>
+</nav>
+{% endif %}
+{% for m, g in meses %}
+<section class="cartao" id="mes-{{ m }}" aria-labelledby="titulo-mes-{{ m }}">
+  <h2 id="titulo-mes-{{ m }}">{{ nome_mes(m) }}</h2>
+  <ul class="lista lista-compacta">
+  {% for a in g %}
+    <li class="linha">
+      <span class="linha-data">{{ a.data|data(lingua) }}</span>
+      <div class="linha-corpo">
+        <a class="linha-titulo" href="{{ a.url }}" rel="noopener" lang="pt-BR">{{ a.titulo }}</a>
+        {% if a.cves %}<div class="linha-detalhe">{{ t('col.cves') }}: {% for c in a.cves[:8] %}<a class="id" href="/{{ lingua }}/cve/{{ c }}">{{ c }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{% if a.cves|length > 8 %} {{ t('alertas.mais', n=a.cves|length - 8) }}{% endif %}</div>{% endif %}
+      </div>
+      <div class="linha-selos">
+        <span class="selo">{{ a.fonte }}</span>
+        {% if a.assinatura == 'ok' %}<span class="selo tom-ok">{{ t('alertas.assinado') }}</span>{% elif a.assinatura == 'falha' %}<span class="selo tom-critico">{{ t('alertas.assinatura_falhou') }}</span>{% endif %}
+      </div>
+    </li>
+  {% endfor %}
+  </ul>
+</section>
+{% endfor %}
 {% else %}
 <p class="vazio">{{ t('lista.vazia') }}</p>
 {% endif %}

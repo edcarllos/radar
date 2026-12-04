@@ -84,15 +84,14 @@
   <div class="rolagem" tabindex="0" role="region" aria-label="{{ t('item.distros') }}">
   <table class="tabela">
     <caption class="visualmente-oculto">{{ t('item.distros') }}</caption>
-    <thead><tr><th scope="col">{{ t('col.versao_so') }}</th><th scope="col">{{ t('cve.distro_pacote') }}</th><th scope="col">{{ t('col.situacao') }}</th><th scope="col">{{ t('cve.distro_versao') }}</th><th scope="col">{{ t('cve.distro_aviso') }}</th></tr></thead>
+    <thead><tr><th scope="col">{{ t('col.versao_so') }}</th><th scope="col">{{ t('col.pacote_correcao') }}</th><th scope="col">{{ t('col.situacao_aviso') }}</th></tr></thead>
     <tbody>
     {% for g in distros_item %}{% for x in g.linhas %}
       <tr>
         {% if loop.first %}<th scope="rowgroup" rowspan="{{ g.linhas|length }}">{{ g.rotulo }}</th>{% endif %}
-        <td><code>{{ x.pacote }}</code>{% if x.nota %}<div class="sutil" lang="pt-BR">{{ x.nota }}</div>{% endif %}</td>
-        <td>{{ linha_estado(x.estado, t) }}{% if x.abertos %}<div class="sutil">{{ t('item.abertos_1') if x.abertos|length == 1 else t('item.abertos_n', n=x.abertos|length) }}</div>{% endif %}</td>
-        <td>{% if x.versao %}<code>{{ x.versao }}</code>{% else %}–{% endif %}</td>
-        <td>{% if x.aviso %}{% if x.link_aviso %}<a href="{{ x.link_aviso }}" rel="noopener">{{ x.aviso }}</a>{% else %}{{ x.aviso }}{% endif %}{% else %}–{% endif %}</td>
+        <td><code class="pacote">{{ x.pacote }}</code>{% if x.versao %}<div class="sutil">{{ t('cve.distro_versao') }}: <code class="versao">{{ x.versao }}</code></div>{% endif %}{% if x.nota %}<div class="sutil" lang="pt-BR">{{ x.nota }}</div>{% endif %}</td>
+        <td>{{ linha_estado(x.estado, t) }}{% if x.abertos %}<div class="sutil">{{ t('item.abertos_1') if x.abertos|length == 1 else t('item.abertos_n', n=x.abertos|length) }}</div>{% endif %}
+          {%- if x.aviso %}<div>{% if x.link_aviso %}<a href="{{ x.link_aviso }}" rel="noopener">{{ x.aviso }}</a>{% else %}{{ x.aviso }}{% endif %}</div>{% endif %}</td>
       </tr>
     {% endfor %}{% endfor %}
     </tbody>
@@ -132,7 +131,7 @@
 {% if i.referencias %}
 <section class="cartao" id="referencias">
   <h2>{{ t('cve.referencias') }}</h2>
-  <ul>{% for r in i.referencias %}<li><a href="{{ r.u }}" rel="noopener">{{ r.t or r.u }}</a></li>{% endfor %}</ul>
+  <ul class="refs">{% for r in i.referencias %}<li><a href="{{ r.u }}" rel="noopener">{{ r.t or r.u }}</a></li>{% endfor %}</ul>
 </section>
 {% endif %}
 <p class="sutil"><a href="/api/v1/item/{{ i.id }}">{{ t('cve.json') }}</a></p>

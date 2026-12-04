@@ -11,6 +11,11 @@ O teste `tests/test_design.py` confere o contraste dos tokens nos dois temas. O 
 4. **CSP `default-src 'self'`.** Nada de `style=` ou `<script>` inline, nem recurso de terceiros. Ícones são feitos em CSS.
 5. **Textos nas duas línguas.** Toda chave nova entra em `pt.json` e `en.json`; a CI confere a paridade. Plural tem chave própria (`_1`/`_n`), nunca "dia(s)".
 6. **Prazo é sempre "sugestão do Radar".** O componente de prazo traz o rótulo em toda ocorrência.
+7. **Hora no horário de Brasília.** Data e hora dos dados aparecem em UTC−3 (filtros `data_hora` e `hora`), o mesmo calendário que conta os dias do prazo. Nada de "UTC" na tela.
+8. **Nenhuma informação só no `title`.** Ele não aparece em tela de toque nem no teclado: o que importa fica visível na página.
+9. **Linha de texto até 75ch** (`p.sutil`, `.descricao`, `.linha-resumo`, `.cartao-desc`, `.cabeca-desc`, `.texto`).
+10. **Tabela cabe em 375 px.** No máximo 3 colunas, juntando dado e detalhe na mesma célula (pacote e versão corrigida; situação e aviso). Dado que não é tabela de verdade vira lista de linhas (notas CVSS). A única tabela larga de propósito é Exploradas com todas as versões, que rola de lado com a primeira coluna fixa.
+11. **Alvo de 24 px.** Link fora de texto corrido ganha `padding-block` (trilha, célula de tabela, link solto em parágrafo), sem mudar o layout.
 
 ## Tokens
 
@@ -38,10 +43,12 @@ O teste `tests/test_design.py` confere o contraste dos tokens nos dois temas. O 
 | Nota CVSS | macro `cvss()` | sempre com o rótulo "CVSS", menos na tabela de notas, onde a coluna já diz |
 | Prazo | macro `prazo(vence, hoje, t, lingua)` | "Prazo (sugestão do Radar): até 05/12/2026"; "vence hoje"; já vencido: selo crítico "vencido há N dias" com a data ao lado. `hoje` é a data dos dados no horário de Brasília (UTC−3), coerente com o ETag; data ilegível mostra só a data |
 | Cartão | `.cartao`, `.cartao-cabeca` (título + link "ver todos"), `.cartao-desc` | |
-| Linha de lista | `.lista > .linha` com `.linha-meta` (selos e `.linha-data` à direita), `.linha-titulo`, `.linha-resumo`, `.linha-detalhe` | `.lista-soltas` vira um cartão por linha. Itens, CVEs, KEV, alertas e eventos usam o mesmo desenho |
+| Linha de lista | `.lista > .linha` com `.linha-meta` (selos e `.linha-data` à direita), `.linha-titulo`, `.linha-resumo`, `.linha-detalhe` | `.lista-soltas` vira um cartão por linha. Itens, CVEs, KEV, alertas, eventos e notas CVSS usam o mesmo desenho |
+| Lista compacta | `.lista.lista-compacta > .linha` com `.linha-data`, `.linha-corpo` (título e detalhe) e `.linha-selos` | uma linha por item no desktop (data, título, selos); no celular, data e selos em cima. Alertas nacionais, agrupados por mês em cartões com sumário de meses |
 | Métrica | `.metricas > li > a.metrica` com `.metrica-valor` e `.metrica-rotulo` | `.metrica-critico` |
 | Faixa de aviso | `.faixa-aviso` | tom médio por padrão; `.tom-info` |
-| Tabela | `.tabela`, `.tabela.compacta`, `.num` para números; `.rolagem` ou `.rolagem-alta` | Exploradas: cabeçalho e primeira coluna fixos |
+| Tabela | `.tabela`, `.tabela.compacta`, `.num` para números; `.rolagem` (rolagem lateral, `position: relative` para conter o texto só para leitor de tela) | até 480 px o espaçamento lateral das células cai para 8 px; `.th-sub` para a segunda linha do cabeçalho |
+| Exploradas | `table.exploradas` com papéis ARIA explícitos (`role="table"`, `row`, `cell`...) e `.rotulo-celula` em cada célula | desktop: tabela com a primeira coluna fixa e uma rolagem só na página. Abaixo de 768 px: um cartão por CVE, uma linha por versão que o lista (nome, situação, versão corrigida); `–` some. Por padrão só os CVEs que alguma versão lista, com link para todos (`?todos=1`) |
 | Paginação | macro `paginacao()` | anterior, informação e próxima como botões secundários |
 | Abas | `nav.abas` com `aria-current="page"` | |
 | Etiqueta de filtro | `.filtros-ativos .etiqueta` | remove aquele filtro; nome acessível "Remover filtro …" |
@@ -62,9 +69,16 @@ O teste `tests/test_design.py` confere o contraste dos tokens nos dois temas. O 
 2. Job `navegador` da CI (axe nos dois temas e nas duas línguas, sem terceiros, sem cookie, sem JS). Para rodar local: o mesmo `requirements-navegador.txt`, o axe conferido pelo sha256 e `RADAR_NAVEGADOR=1 RADAR_AXE=… pytest tests/test_navegador.py`.
 3. No navegador, com a aplicação rodando: 320 px, 375 px e desktop; tema claro e escuro; Tab do topo até o conteúdo; menu e filtros abrindo e fechando.
 
+## Navegadores conferidos
+
+- Chrome: axe (WCAG 2.2 AA) com dados reais, 19 páginas × 2 temas × 1280 e 320 px, e o job `navegador`.
+- WebKit (motor do Safari, via Playwright): o mesmo axe e os fluxos de menu, filtros, Exploradas, alertas e sem JavaScript.
+- Firefox: só renderização, por captura de tela a 1280 e 375 px, sem interação.
+- Sem `::details-content` (Chrome < 131, Firefox < 143, Safari < 18.4): o menu fica no botão "Menu" e o `radar.js` abre os filtros na lateral do desktop. Sem JavaScript, continuam recolhíveis. Conferido no Chrome com `CSS.supports` respondendo falso e as regras `@supports` removidas: a 1.280 px o painel abre e o formulário aparece; a 375 px fica recolhido; sem a simulação o script não mexe.
+
 ## Pendências conhecidas
 
-- Em Exploradas, a versão corrigida aparece só no `title` do selo, invisível em tela de toque e no teclado. A planilha `kev-distros.csv` tem tudo.
-- A tabela de correção por distro do item rola para o lado no celular (cerca de 450 px de largura).
-- Exploradas usa uma região com rolagem própria (cabeçalho fixo) dentro da página, ou seja, duas rolagens.
-- O desktop sem `::details-content` (navegadores antigos) e o Firefox e o Safari não foram conferidos; o caminho de reserva é o botão "Menu".
+- Exploradas com todas as versões (13 colunas) rola de lado no desktop; com uma família escolhida, cabe. Sem cabeçalho fixo, porque a rolagem lateral impede o `sticky` vertical em relação à página.
+- Exploradas no celular: 50 cartões por página dão cerca de 22 telas a 375 px.
+- A 320 px, a tabela de correção do item ainda rola uns 44 px para o lado (tabela de dados, exceção do critério 1.4.10).
+- As caixas de marcar dos filtros de CVE têm 18 px dentro de uma linha clicável de 32 px.

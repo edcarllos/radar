@@ -6,21 +6,22 @@
   <p class="cabeca-desc">{{ t('fontes.desc') }}</p>
 </header>
 {% if coletor %}
-<p>{% if coletor.coletando %}{{ t('fontes.coletando') }}{% elif coletor.ultima_coleta %}{{ t('fontes.ultima_coleta', quando=coletor.ultima_coleta.fim|data(lingua) ~ ' ' ~ (coletor.ultima_coleta.fim or '')[11:16] ~ ' UTC') }}{% endif %}
-  {% if coletor.proxima %}{{ t('fontes.proxima', quando=(coletor.proxima or '')[11:16] ~ ' UTC') }}{% endif %}
-  {{ t('fontes.atualizar_possivel', quando=coletor.atualizar.proximo_possivel[11:16] ~ ' UTC') }}</p>
+<p class="fontes-coletor">{% if coletor.coletando %}{{ t('fontes.coletando') }}{% elif coletor.ultima_coleta %}{{ t('fontes.ultima_coleta', quando=coletor.ultima_coleta.fim|data_hora(lingua) ~ ' (' ~ t('hora.brasilia') ~ ')') }}{% endif %}
+  {% if coletor.proxima %} {{ t('fontes.proxima', quando=coletor.proxima|hora) }}{% endif %}
+  {#- Sem a frase da última coleta (coletando, ou nenhuma ainda), o rótulo do fuso vai na última hora do parágrafo. #}
+  {% set fuso = '' if (not coletor.coletando and coletor.ultima_coleta) else ' (' ~ t('hora.brasilia') ~ ')' %}
+  {{ t('fontes.atualizar_possivel', quando=coletor.atualizar.proximo_possivel|hora ~ fuso) }}</p>
 {% endif %}
 <div class="rolagem" tabindex="0" role="region" aria-label="{{ t('fontes.titulo') }}">
 <table class="tabela">
   <caption class="visualmente-oculto">{{ t('fontes.titulo') }}</caption>
-  <thead><tr><th scope="col">{{ t('fontes.fonte') }}</th><th scope="col">{{ t('col.situacao') }}</th><th scope="col">{{ t('fontes.ultimo_ok') }}</th><th scope="col">{{ t('fontes.licenca') }}</th></tr></thead>
+  <thead><tr><th scope="col">{{ t('fontes.fonte') }}</th><th scope="col">{{ t('col.situacao') }}</th><th scope="col">{{ t('fontes.ultimo_ok') }} <span class="th-sub">{{ t('hora.brasilia') }}</span></th></tr></thead>
   <tbody>
   {% for f in fontes %}
     <tr>
-      <td><a href="{{ f.url }}" rel="noopener">{{ t('fonte.' ~ f.nome) }}</a></td>
+      <td><a href="{{ f.url }}" rel="noopener">{{ t('fonte.' ~ f.nome) }}</a><div class="sutil">{{ t('fontes.licenca') }}: {{ t('licenca.' ~ f.nome) }}</div></td>
       <td><span class="selo fonte-{{ f.situacao }}">{{ t('fontes.' ~ f.situacao) }}</span>{% if f.erro and f.situacao != 'ok' %}<div class="sutil">{{ f.erro }}</div>{% endif %}</td>
-      <td>{% if f.ultimo_ok %}{{ f.ultimo_ok|data(lingua) }} {{ f.ultimo_ok[11:16] }} UTC<div class="sutil">{{ t('fontes.idade', h=f.idade_horas|numero(1, lingua), limite=f.limite_horas) }}</div>{% else %}–{% endif %}</td>
-      <td>{{ t('licenca.' ~ f.nome) }}</td>
+      <td>{% if f.ultimo_ok %}{{ f.ultimo_ok|data_hora(lingua) }}<div class="sutil">{{ t('fontes.idade', h=f.idade_horas|numero(1, lingua), limite=f.limite_horas) }}</div>{% else %}–{% endif %}</td>
     </tr>
   {% endfor %}
   </tbody>

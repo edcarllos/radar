@@ -70,3 +70,11 @@
     if (menu.open && !menu.contains(e.target)) menu.open = false;
   });
 })();
+
+// Navegador sem ::details-content (Chrome < 131, Firefox < 143, Safari < 18.4): o CSS não consegue manter os filtros
+// abertos na lateral do desktop, então o painel começa aberto ali. Sem JavaScript, continua recolhível.
+(function () {
+  if (!window.CSS || CSS.supports("selector(::details-content)")) return;
+  if (!window.matchMedia("(min-width: 861px)").matches) return;
+  document.querySelectorAll("details.painel-filtros").forEach(function (d) { d.open = true; });
+})();

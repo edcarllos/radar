@@ -7,6 +7,7 @@ import pytest
 
 from radar import coletor, config
 from radar.web import app as webapp
+from radar.web import textos
 from tests.test_coletor import fonte_kev, fonte_nvd
 from tests.test_nvd import registro
 
@@ -218,6 +219,12 @@ def test_itens_alertas_e_fontes(app):
                   "titulo": "Alerta OpenSSL", "cves": ["CVE-2024-0001"], "assinatura": "n/a"}]
     assert json.loads(chamar(app, "/api/v1/alertas", "fonte=cais")[2])["alertas"] == []
     assert chamar(app, "/pt/alertas", "fonte=x")[0] == 400
+    # alertas agrupados por mês, com o nome do mês nas duas línguas
+    hoje = date.today()
+    for lingua, mes in (("pt", "mes.titulo"), ("en", "mes.titulo")):
+        t = textos.Textos(lingua)
+        corpo = chamar(app, f"/{lingua}/alertas")[2].decode()
+        assert f'id="mes-{hoje:%Y-%m}"' in corpo and t(mes, mes=t(f"mes.{hoje.month}"), ano=hoje.year) in corpo
     # contexto na página do CVE e na Hoje
     c = json.loads(chamar(app, "/api/v1/cve/CVE-2024-0001")[2])
     assert [x["id"] for x in c["itens"]] == ["openssl-2026-01"] and c["alertas"][0]["fonte"] == "CTIR Gov"
@@ -342,6 +349,15 @@ def test_relatorio_e_exploradas(app):
     assert chamar(app, "/pt/exploradas", "pagina=1")[0] == 400  # a página 1 é a URL sem parâmetro
     assert chamar(app, "/pt/exploradas", "pagina=5")[0] == 404
     assert chamar(app, "/pt/exploradas", "familia=bsd")[0] == 400
+    # versão corrigida visível na célula, não escondida em title; link para o catálogo inteiro
+    tabela = html.split("<table", 1)[1].split("</table>", 1)[0]
+    assert 'title="' not in tabela and "exploradas?todos=1" in html
+    # por padrão só os CVEs que alguma versão lista: nenhuma versão do Windows lista o CVE-2024-0001
+    assert "CVE-2024-0001" not in chamar(app, "/pt/exploradas", "familia=windows")[2].decode()
+    assert "CVE-2024-0001" in chamar(app, "/pt/exploradas", "familia=windows&todos=1")[2].decode()
+    assert chamar(app, "/pt/exploradas", "todos=0")[0] == 400
+    s, cab, _ = chamar(app, "/pt/exploradas", "todos=1&familia=windows")
+    assert s == 301 and cab["location"] == "/pt/exploradas?familia=windows&todos=1"
 
 
 def test_status_de_operacao():
@@ -384,3 +400,19 @@ def test_nenhuma_chave_de_texto_crua_nas_paginas(app):
             caminho, _, qs = caminho.partition("?")
             html = chamar(app, f"/{lingua}{caminho}", qs)[2].decode()
             assert padrao.findall(html.split("<main", 1)[1]) == [], (lingua, caminho)
+
+
+def test_fontes_rotula_o_horario_do_coletor(app, monkeypatch):
+    """O rótulo "horário de Brasília" aparece uma vez no parágrafo do coletor, com ou sem a frase da última coleta."""
+    from radar.web.app import App
+
+    def paragrafo(est):
+        monkeypatch.setattr(App, "estado_coletor", staticmethod(lambda: dict(est)))
+        m = chamar(app, "/pt/fontes")[2].decode().split("<main", 1)[1]
+        return re.sub(r"\s+", " ", re.sub("<[^>]+>", "", re.search(r"</header>\s*(<p class=\"fontes-coletor\">.*?</p>)", m, re.S).group(1)))
+
+    com = paragrafo({"ultima_coleta": {"fim": "2026-12-04T02:07:00Z"}, "proxima": "2026-12-04T03:59:00Z"})
+    assert "03/12/2026 23:07 (horário de Brasília). Próxima pela agenda às 00:59." in com
+    assert com.count("horário de Brasília") == 1
+    sem = paragrafo({"coletando": {"id": 3}, "proxima": "2026-12-04T03:59:00Z"})
+    assert sem.count("horário de Brasília") == 1 and sem.rstrip().endswith("(horário de Brasília).")

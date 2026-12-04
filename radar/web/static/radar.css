@@ -202,6 +202,18 @@ a.linha-titulo:hover { color: var(--c-link); text-decoration: underline; }
 .linha-resumo { margin: var(--e-1) 0 0; font-size: var(--fs-3); overflow-wrap: anywhere; }
 .linha-detalhe { margin-top: var(--e-1); color: var(--c-texto-2); font-size: var(--fs-3); overflow-wrap: anywhere; }
 .linha-detalhe > * + *::before { content: "·"; margin: 0 .4em; }
+/* lista compacta (alertas): data, título e selos numa linha no desktop; no celular, data e selos em cima */
+.lista-compacta .linha { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--e-1) var(--e-3); align-items: baseline;
+  padding: var(--e-2) 0; }
+.lista-compacta .linha-data { grid-area: 1 / 1; margin: 0; }
+.lista-compacta .linha-selos { grid-area: 1 / 2; display: flex; flex-wrap: wrap; gap: var(--e-1); justify-content: flex-end; }
+.lista-compacta .linha-corpo { grid-area: 2 / 1 / 3 / 3; min-width: 0; }
+.lista-compacta .linha-titulo { margin: 0; }
+@media (min-width: 768px) {
+  .lista-compacta .linha { grid-template-columns: 6.5rem minmax(0, 1fr) auto; }
+  .lista-compacta .linha-corpo { grid-area: 1 / 2; }
+  .lista-compacta .linha-selos { grid-area: 1 / 3; }
+}
 .lista-soltas .linha { background: var(--c-superficie); border: 1px solid var(--c-borda); border-radius: var(--r-3);
   padding: var(--e-4); margin-bottom: var(--e-3); box-shadow: var(--sombra-1); }
 .lista-soltas .linha:first-child { padding-top: var(--e-4); }
@@ -225,7 +237,8 @@ a.metrica:hover { border-color: var(--c-link); }
 .faixa-aviso.tom-info { --selo-c: var(--t-info); --selo-f: var(--t-info-f); }
 
 /* tabela */
-.rolagem { overflow-x: auto; }
+/* position: relative prende os elementos só para leitor de tela (absolutos) dentro da rolagem */
+.rolagem { position: relative; overflow-x: auto; }
 .tabela { width: 100%; border-collapse: collapse; font-size: var(--fs-3); }
 .tabela th, .tabela td { text-align: left; padding: var(--e-2) var(--e-3); border-bottom: 1px solid var(--c-borda); vertical-align: top; }
 .tabela thead th { font-size: var(--fs-1); color: var(--c-texto-2); font-weight: var(--peso-medio); text-transform: uppercase;
@@ -235,6 +248,7 @@ a.metrica:hover { border-color: var(--c-link); }
 .tabela tbody tr:hover > * { background: var(--c-superficie-2); }
 .tabela.compacta th, .tabela.compacta td { padding: var(--e-1) var(--e-2); }
 .num { text-align: right !important; font-variant-numeric: tabular-nums; }
+@media (max-width: 480px) { .tabela th, .tabela td { padding-left: var(--e-2); padding-right: var(--e-2); } }
 
 /* paginação */
 .paginacao { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--e-3); margin: var(--e-4) 0 var(--e-5); }
@@ -260,6 +274,7 @@ a.metrica:hover { border-color: var(--c-link); }
 .sumario a { display: inline-flex; align-items: center; min-height: var(--alvo-p); padding: 0 var(--e-3); border-radius: var(--r-pilula);
   background: var(--c-superficie); border: 1px solid var(--c-borda); color: var(--c-texto); text-decoration: none; }
 .sumario a:hover { border-color: var(--c-link); }
+.sumario-n { margin-left: var(--e-1); color: var(--c-texto-2); font-variant-numeric: tabular-nums; }
 [id] { scroll-margin-top: var(--e-4); }
 
 /* pares rótulo/valor */
@@ -326,7 +341,11 @@ main { padding-bottom: var(--e-6); }
 .trilha { font-size: var(--fs-3); color: var(--c-texto-2); margin: 0 0 var(--e-1); }
 .cabeca .selos { margin-bottom: var(--e-3); }
 .cabeca-desc { color: var(--c-texto-2); max-width: 75ch; }
-.texto { max-width: 760px; }
+/* linha de texto confortável: até uns 75 caracteres (eram 157 a 165 a 1280 px) */
+p.sutil, .descricao, .linha-resumo, .cartao-desc, .exploradas-recorte, .fontes-coletor { max-width: 75ch; }
+/* alvo de 24 px ou mais para links fora de texto corrido; o espaçamento vertical de um link inline não muda o layout */
+.trilha a, .tabela td a, .lista-meses a, main p > a:not([class]), .texto li > a:not([class]) { padding-block: 3px; }
+.texto { max-width: 70ch; }
 
 /* grades */
 .grade-2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 var(--e-4); align-items: start; }
@@ -376,16 +395,40 @@ main { padding-bottom: var(--e-6); }
 .lista-ids { display: flex; flex-wrap: wrap; gap: var(--e-2) var(--e-4); list-style: none; padding: 0; }
 .lista-meses { list-style: none; padding: 0; display: flex; flex-direction: column; gap: var(--e-2); }
 
-/* exploradas: tabela larga com a primeira coluna e o cabeçalho fixos */
+/* tabelas de correção: pacote e versão quebram em qualquer ponto para caber no celular */
+.pacote, .versao, .vetor { overflow-wrap: anywhere; }
+.sev-texto { font-size: var(--fs-3); color: var(--c-texto-2); }
+.th-sub { display: block; font-weight: var(--peso-normal); text-transform: none; letter-spacing: 0; }
+
+/* exploradas: no desktop, tabela com a primeira coluna fixa ao rolar de lado e uma rolagem só na página;
+   abaixo de 768 px, um cartão por CVE só com as versões que o listam */
+.exploradas-recorte { font-size: var(--fs-3); color: var(--c-texto-2); }
 .exploradas { font-size: var(--fs-2); }
-.exploradas td, .exploradas th { white-space: nowrap; }
-.exploradas tbody th { position: sticky; left: 0; z-index: 1; background: var(--c-superficie); text-align: left; font-weight: var(--peso-normal);
-  box-shadow: 1px 0 0 var(--c-borda); }
+.exploradas thead th { vertical-align: bottom; min-width: 6.5rem; }
+.exploradas thead th:nth-child(-n+2) { min-width: 0; }
+.exploradas tbody th { position: sticky; left: 0; z-index: 1; min-width: 12rem; background: var(--c-superficie); text-align: left;
+  font-weight: var(--peso-normal); box-shadow: 1px 0 0 var(--c-borda); }
 .exploradas thead th:first-child { position: sticky; left: 0; z-index: 2; }
+.exploradas td.data { white-space: nowrap; }
 .exploradas .selo { font-size: var(--fs-1); }
-.rolagem-alta { max-height: 75vh; overflow: auto; border: 1px solid var(--c-borda); border-radius: var(--r-2); background: var(--c-superficie); }
-.rolagem-alta thead th { position: sticky; top: 0; z-index: 1; }
-.rolagem-alta thead th:first-child { z-index: 3; }
+.exploradas .versao { display: block; margin-top: 2px; font-size: var(--fs-1); color: var(--c-texto-2); }
+.sem-dado { color: var(--c-texto-2); }
+.rotulo-celula { display: none; }
+@media (max-width: 767px) {
+  .exploradas, .exploradas tbody, .exploradas tr, .exploradas tbody th, .exploradas td { display: block; }
+  .exploradas thead { display: none; }
+  .exploradas tr { margin-bottom: var(--e-3); padding: var(--e-3) var(--e-4); background: var(--c-superficie);
+    border: 1px solid var(--c-borda); border-radius: var(--r-3); box-shadow: var(--sombra-1); }
+  .exploradas tbody th, .exploradas td { position: static; min-width: 0; padding: 0; border: 0; box-shadow: none; background: none; }
+  .exploradas tbody th { margin-bottom: var(--e-2); }
+  /* uma linha por versão: nome à esquerda, situação à direita, versão corrigida embaixo */
+  .exploradas td { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--e-2); padding: 3px 0; }
+  .exploradas td.data { color: var(--c-texto-2); padding-bottom: var(--e-1); }
+  .exploradas td.sem-dado { display: none; }
+  .exploradas tbody tr:hover > * { background: none; }
+  .rotulo-celula { display: block; color: var(--c-texto-2); }
+  .exploradas .versao { grid-column: 1 / -1; justify-self: end; margin: 0; }
+}
 
 /* eventos de mudança */
 .evento-kev_entrou, .evento-ransomware { color: var(--t-critico); font-weight: var(--peso-medio); }
@@ -401,5 +444,5 @@ main { padding-bottom: var(--e-6); }
   body { background: #fff; color: #000; }
   .cartao, .metrica, .lista-soltas .linha { border: 1px solid #999; box-shadow: none; break-inside: avoid; }
   a { color: #000; }
-  .rolagem-alta { max-height: none; overflow: visible; }
+  .rolagem { overflow: visible; }
 }

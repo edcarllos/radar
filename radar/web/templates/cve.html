@@ -70,17 +70,15 @@
   <h2>{{ t('cve.cvss') }}</h2>
   {% if c.metricas %}
   <p class="sutil">{{ t('cve.cvss_usada', nota=c.cvss.nota|numero(1, lingua), versao=c.cvss.versao, fonte=c.cvss.fonte) }}</p>
-  <div class="rolagem" tabindex="0" role="region" aria-label="{{ t('cve.cvss') }}">
-  <table class="tabela">
-    <caption class="visualmente-oculto">{{ t('cve.cvss') }}</caption>
-    <thead><tr><th scope="col">{{ t('cve.versao') }}</th><th scope="col">{{ t('cve.nota') }}</th><th scope="col">{{ t('cve.severidade') }}</th><th scope="col">{{ t('cve.vetor') }}</th><th scope="col">{{ t('cve.fonte') }}</th></tr></thead>
-    <tbody>
-    {% for m in c.metricas %}
-      <tr><td>{{ m.versao }}</td><td>{{ cvss(m.nota, m.severidade, lingua, rotulo=false) }}</td><td>{{ m.severidade or '–' }}</td><td><code>{{ m.vetor }}</code></td><td>{{ m.fonte }}{% if m.tipo %} ({{ m.tipo }}){% endif %}</td></tr>
-    {% endfor %}
-    </tbody>
-  </table>
-  </div>
+  <ul class="lista notas-cvss">
+  {% for m in c.metricas %}
+    <li class="linha">
+      <div class="linha-meta">{{ cvss(m.nota, m.severidade, lingua, versao=m.versao) }}{% if m.severidade %}<span class="sev-texto">{{ t('sev.' ~ m.severidade|upper) }}</span>{% endif %}</div>
+      <div class="linha-detalhe"><span>{{ t('cve.fonte') }}: {{ m.fonte }}{% if m.tipo %} ({{ m.tipo }}){% endif %}</span></div>
+      <div class="linha-detalhe">{{ t('cve.vetor') }}: <code class="vetor">{{ m.vetor }}</code></div>
+    </li>
+  {% endfor %}
+  </ul>
   {% else %}<p class="sutil">{{ t('cve.sem_cvss') }}</p>{% endif %}
 </section>
 
@@ -115,13 +113,13 @@
     <div class="rolagem" tabindex="0" role="region" aria-label="{{ d.rotulo }}">
     <table class="tabela compacta">
       <caption class="visualmente-oculto">{{ d.rotulo }}</caption>
-      <thead><tr><th scope="col">{{ t('cve.distro_pacote') }}</th><th scope="col">{{ t('cve.distro_pior') }}</th><th scope="col">{{ t('cve.distro_versao') }}</th><th scope="col">{{ t('cve.distro_aviso') }}</th></tr></thead>
+      <thead><tr><th scope="col">{{ t('cve.distro_pacote') }}</th><th scope="col">{{ t('cve.distro_pior') }}</th><th scope="col">{{ t('col.correcao_aviso') }}</th></tr></thead>
       <tbody>
       {% for x in d.pacotes %}
-        <tr><td>{{ x.pacote }}{% if x.tipo == 'K' %} <span class="sutil">({{ t('estado.k') }})</span>{% endif %}</td>
+        <tr><td><code class="pacote">{{ x.pacote }}</code>{% if x.tipo == 'K' %} <span class="sutil">({{ t('estado.k') }})</span>{% endif %}</td>
           <td><span class="selo estado-{{ x.estado }}">{{ t('estado.' ~ x.estado) }}</span></td>
-          <td>{% if x.versao and x.versao != '-' %}<code>{{ x.versao }}</code>{% else %}–{% endif %}</td>
-          <td>{% if x.link_aviso %}<a href="{{ x.link_aviso }}" rel="noopener">{{ x.aviso }}</a>{% elif x.aviso %}{{ x.aviso }}{% else %}–{% endif %}</td></tr>
+          <td>{% if x.versao and x.versao != '-' %}<code class="versao">{{ x.versao }}</code>{% else %}–{% endif %}
+            {%- if x.link_aviso %}<div><a href="{{ x.link_aviso }}" rel="noopener">{{ x.aviso }}</a></div>{% elif x.aviso %}<div>{{ x.aviso }}</div>{% endif %}</td></tr>
       {% endfor %}
       </tbody>
     </table>
@@ -149,7 +147,7 @@
 </section>
 <section class="cartao">
   <h2>{{ t('cve.cwe') }}</h2>
-  {% if c.cwes %}<ul class="simples">{% for w in c.cwes %}<li><a href="/{{ lingua }}/cves?cwe={{ w.id }}">{{ w.id }}</a> <span class="sutil">({{ w.fonte }})</span> · <a href="https://cwe.mitre.org/data/definitions/{{ w.id[4:] }}.html" rel="noopener">MITRE</a></li>{% endfor %}</ul>{% else %}<p class="sutil">–</p>{% endif %}
+  {% if c.cwes %}<ul class="simples">{% for w in c.cwes %}<li><a href="/{{ lingua }}/cves?cwe={{ w.id }}">{{ w.id }}</a> <span class="sutil">({{ w.fonte }})</span> · <a href="https://cwe.mitre.org/data/definitions/{{ w.id[4:] }}.html" rel="noopener">MITRE<span class="visualmente-oculto"> {{ w.id }}</span></a></li>{% endfor %}</ul>{% else %}<p class="sutil">–</p>{% endif %}
   {% if c.comentarios %}<h3>{{ t('cve.comentarios') }}</h3>{% for x in c.comentarios %}<p lang="en">{{ x }}</p>{% endfor %}{% endif %}
   {% if c.eventos %}<h3>{{ t('cve.historico') }}</h3><ul class="lista">{% for e in c.eventos %}<li class="linha"><div class="linha-meta"><span class="evento evento-{{ e.tipo }}">{{ t('evento.' ~ e.tipo, detalhe=e.detalhe) }}</span><span class="linha-data">{{ e.quando|data(lingua) }}</span></div></li>{% endfor %}</ul>{% endif %}
 </section>

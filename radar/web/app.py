@@ -46,7 +46,7 @@ LIMITE_CONSULTA_S = 0.8
 RE_CVE_ROTA = re.compile(r"^/(pt|en)/cve/(CVE-\d{4}-\d{4,7})$")
 RE_API_CVE = re.compile(r"^/api/v1/cve/(CVE-\d{4}-\d{4,7})$")
 RE_MES = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
-POR_PAGINA_KEV = 100
+POR_PAGINA_KEV = 50
 FAMILIAS = ("debian", "ubuntu", "rhel", "windows")
 RE_ITEM = re.compile(r"^[a-z0-9][a-z0-9-]{1,80}$")
 SITUACOES_ITEM = ("explorado", "urgente", "atencao", "nao_afetado")
@@ -488,13 +488,21 @@ def relatorio_mes(db: Banco, mes: str) -> dict | None:
     return json.loads(r[0]["dados"]) if r else None
 
 
-def exploradas(db: Banco, pagina: int, familia: str | None) -> dict:
+def exploradas(db: Banco, pagina: int, familia: str | None, todos: bool = False) -> dict:
+    """KEV × versões acompanhadas. Por padrão só os CVEs que alguma versão (da família, se escolhida) lista: os
+    outros são linhas só de "–" (77% do catálogo em 12/2026). todos=True mostra o catálogo inteiro, como a v1."""
     total = db.contagem.get("kev", 0)
+    rels = [r for r, i in distros.VERSOES.items() if not familia or i["familia"] == familia]
+    filtro, args = "", []
+    if not todos and "cve_distro" in db.tabelas:
+        marcas = ",".join("?" * len(rels))
+        filtro = f" AND EXISTS (SELECT 1 FROM cve_distro d WHERE d.cve = c.cve AND d.rel IN ({marcas}))"
+        args = rels
+    n = db.consultar(f"SELECT count(*) AS n FROM cve c WHERE c.kev = 1{filtro}", args)[0]["n"] if filtro else total
     linhas = [dict(r) for r in db.consultar(
         "SELECT c.cve, c.kev_data, c.ransomware, c.cvss, c.severidade, k.fornecedor, k.produto FROM cve c "
-        "JOIN kev k USING(cve) WHERE c.kev = 1 ORDER BY c.kev_data DESC, c.cve DESC LIMIT ? OFFSET ?",
-        (POR_PAGINA_KEV, (pagina - 1) * POR_PAGINA_KEV))]
-    rels = [r for r, i in distros.VERSOES.items() if not familia or i["familia"] == familia]
+        f"JOIN kev k USING(cve) WHERE c.kev = 1{filtro} ORDER BY c.kev_data DESC, c.cve DESC LIMIT ? OFFSET ?",
+        (*args, POR_PAGINA_KEV, (pagina - 1) * POR_PAGINA_KEV))]
     estados: dict[tuple, dict] = {}
     if linhas and "cve_distro" in db.tabelas:
         ids = [x["cve"] for x in linhas]
@@ -504,8 +512,24 @@ def exploradas(db: Banco, pagina: int, familia: str | None) -> dict:
     for x in linhas:
         x["id"] = cve.para_id(x["cve"])
         x["rels"] = [estados.get((x["cve"], r)) for r in rels]
-    return {"linhas": linhas, "rels": [(r, distros.VERSOES[r]["rotulo"]) for r in rels], "total": total,
-            "paginas": max((total + POR_PAGINA_KEV - 1) // POR_PAGINA_KEV, 1)}
+    colunas = []
+    for r in rels:
+        info = distros.VERSOES[r]
+        colunas.append({"rel": r, "rotulo": info["rotulo"], "nome": info["rotulo"].split(" (")[0],
+                        "sub": info.get("codinome")})
+    return {"linhas": linhas, "colunas": colunas, "total": total, "n": n, "todos": todos,
+            "paginas": max((n + POR_PAGINA_KEV - 1) // POR_PAGINA_KEV, 1)}
+
+
+def por_mes(alertas: list[dict]) -> list[tuple[str, list[dict]]]:
+    """Alertas (já do mais novo para o mais antigo) agrupados por mês AAAA-MM, na mesma ordem."""
+    grupos: list[tuple[str, list[dict]]] = []
+    for a in alertas:
+        mes = (a.get("data") or "")[:7] or "—"
+        if not grupos or grupos[-1][0] != mes:
+            grupos.append((mes, []))
+        grupos[-1][1].append(a)
+    return grupos
 
 
 # ---------- aplicação ----------
@@ -667,7 +691,8 @@ class App:
             p = _params(qs, {"fonte": tuple(FONTES_ALERTA)})
             if _canonica(p, ("fonte",)) != qs:
                 return _redirecionar(caminho + (f"?{_canonica(p, ('fonte',))}" if p else ""))
-            return self.pagina("alertas.html", lingua, caminho, alertas=lista_alertas(self.db, p.get("fonte")),
+            alertas = lista_alertas(self.db, p.get("fonte"))
+            return self.pagina("alertas.html", lingua, caminho, alertas=alertas, meses=por_mes(alertas),
                                p=p, fontes_alerta=FONTES_ALERTA)
         if resto == "/fontes":
             return self.pagina("fontes.html", lingua, caminho, cache="public, max-age=60, s-maxage=60",
@@ -683,12 +708,12 @@ class App:
                 return self.erro(environ, "404 Not Found", "erro.nao_encontrado")
             return self.pagina("relatorio.html", lingua, caminho, r=d, versoes=distros.VERSOES)
         if resto == "/exploradas":
-            p = _params(qs, {"pagina": tuple(str(i) for i in range(2, 200)), "familia": FAMILIAS})
-            can = _canonica(p, ("familia", "pagina"))
+            p = _params(qs, {"pagina": tuple(str(i) for i in range(2, 200)), "familia": FAMILIAS, "todos": ("1",)})
+            can = _canonica(p, ("familia", "todos", "pagina"))
             if can != qs:
                 return _redirecionar(caminho + (f"?{can}" if can else ""))
             pg = int(p.get("pagina", "1"))
-            d = exploradas(self.db, pg, p.get("familia"))
+            d = exploradas(self.db, pg, p.get("familia"), todos="todos" in p)
             if pg > d["paginas"]:
                 return self.erro(environ, "404 Not Found", "erro.nao_encontrado")
             return self.pagina("exploradas.html", lingua, caminho, d=d, p=p, pg=pg, familias=FAMILIAS)

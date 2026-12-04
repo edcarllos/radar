@@ -75,16 +75,34 @@ def dias_desde(v: str | None, hoje: str) -> int | None:
         return None
 
 
-def hoje_brasilia(gerado_em: str | None) -> str:
-    """Data dos dados (AAAA-MM-DD) no horário de Brasília, que é o calendário de quem lê o prazo.
-    gerado_em vem em UTC; o Brasil não tem horário de verão desde 2019, então UTC−3 fixo basta (sem tzdata)."""
+def _brasilia(v) -> datetime | None:
+    """Instante UTC (ISO 8601) no horário de Brasília. O Brasil não tem horário de verão desde 2019, então UTC−3
+    fixo basta (sem tzdata). Sem fuso no texto, vale UTC."""
     try:
-        t = datetime.fromisoformat(str(gerado_em))
+        t = datetime.fromisoformat(str(v))
     except ValueError:
-        t = datetime.now(UTC)
+        return None
     if t.tzinfo is None:
         t = t.replace(tzinfo=UTC)
-    return (t.astimezone(UTC) - timedelta(hours=3)).date().isoformat()
+    return t.astimezone(UTC) - timedelta(hours=3)
+
+
+def hoje_brasilia(gerado_em: str | None) -> str:
+    """Data dos dados (AAAA-MM-DD) no horário de Brasília, que é o calendário de quem lê o prazo."""
+    t = _brasilia(gerado_em) or datetime.now(UTC) - timedelta(hours=3)
+    return t.date().isoformat()
+
+
+def data_hora(v: str | None, lingua: str = "pt") -> str:
+    """Data e hora de um instante UTC no horário de Brasília, o mesmo calendário do prazo: "03/12/2026 23:07"."""
+    t = _brasilia(v) if v else None
+    return f"{data(t.date().isoformat(), lingua)} {t:%H:%M}" if t else "–"
+
+
+def hora(v: str | None) -> str:
+    """Só a hora (HH:MM) de um instante UTC, no horário de Brasília."""
+    t = _brasilia(v) if v else None
+    return f"{t:%H:%M}" if t else "–"
 
 
 def milhar(v, lingua: str = "pt") -> str:
@@ -92,4 +110,5 @@ def milhar(v, lingua: str = "pt") -> str:
     return s.replace(",", ".") if lingua == "pt" else s
 
 
-FILTROS = {"data": data, "numero": numero, "pct": pct, "topo": topo, "milhar": milhar, "dias_desde": dias_desde}
+FILTROS = {"data": data, "numero": numero, "pct": pct, "topo": topo, "milhar": milhar, "dias_desde": dias_desde,
+           "data_hora": data_hora, "hora": hora}

@@ -120,6 +120,21 @@ def test_hoje_e_a_data_de_brasilia():
     assert len(hoje_brasilia(None)) == 10 and len(hoje_brasilia("lixo")) == 10
 
 
+def test_horario_de_brasilia():
+    from radar.web.textos import data_hora, hora
+    assert data_hora("2026-12-04T02:07:00Z") == "03/12/2026 23:07" and data_hora("2026-12-04T02:07:00Z", "en") == "2026-12-03 23:07"
+    assert hora("2026-12-04T15:30:00Z") == "12:30" and data_hora(None) == "–" and hora("lixo") == "–"
+
+
+def test_chaves_dinamicas_existem_nas_duas_linguas():
+    import json
+    raiz = Path(__file__).parent.parent / "radar" / "web" / "i18n"
+    dinamicas = [f"sev.{s}" for s in ("CRITICAL", "HIGH", "MEDIUM", "LOW", "NONE")] + [f"mes.{m}" for m in range(1, 13)]
+    for lingua in ("pt", "en"):
+        textos = json.loads((raiz / f"{lingua}.json").read_text(encoding="utf-8"))
+        assert [k for k in dinamicas if k not in textos] == [], lingua
+
+
 def test_toda_chave_literal_dos_templates_existe_nas_duas_linguas():
     import json
     raiz = Path(__file__).parent.parent / "radar" / "web"
