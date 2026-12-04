@@ -133,3 +133,13 @@ def test_fontes_diarias_nao_rodam_no_pedido_nem_duas_vezes_no_dia(tmp_path, monk
     assert len(chamadas) == 1
     c.coletar("agenda")
     assert len(chamadas) == 2
+
+
+def test_fontes_lentas_ficam_fora_do_pedido(tmp_path):
+    chamadas = []
+    c = coletor.Coletor(tmp_path, {"nvd": fonte_nvd([registro("CVE-2024-0001")]),
+                                   "usn": lambda _c, _d: chamadas.append("usn") or {}})
+    c.coletar("pedido")
+    assert chamadas == []
+    c.coletar("agenda")
+    assert chamadas == ["usn"]

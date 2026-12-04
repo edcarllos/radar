@@ -2,7 +2,7 @@
 
 - Agenda: incremental a cada 2 h. Na primeira vez (sem nada publicado), coleta logo ao subir.
 - A pedido: o botão "Atualizar agora" do site cria `pedidos/atualizar.pedido`; o coletor vê em até 30 s e roda só as
-  fontes incrementais (sem as diárias e sem o Ubuntu por CVE).
+  fontes incrementais (sem as diárias, o USN e o Ubuntu por CVE).
 - Uma coleta por vez (flock em `ctl/coleta.trava`).
 - Pulso: `ctl/estado.json` é regravado a cada 30 s por uma thread, inclusive durante uma carga longa.
   O healthcheck do container (`python -m radar.coletor --saude`) falha se o pulso passar de 10 min.
@@ -61,7 +61,7 @@ FONTES = {  # em ordem: ubuntu_cve usa a curadoria, os avisos (dsa, usn) e a NVD
 }
 # Fontes pesadas (arquivos grandes, minutos de CPU): uma vez por dia, e nunca no "Atualizar agora".
 DIARIAS = {"debian", "ubuntu", "redhat", "msrc"}
-LENTAS = {"ubuntu_cve"}  # fora do "Atualizar agora": pode levar até 10 min
+LENTAS = {"usn", "ubuntu_cve"}  # fora do "Atualizar agora": dependem da ubuntu.com, que às vezes leva minutos
 INTERVALO_DIARIA = timedelta(hours=20)
 REPETIR_FALHA = timedelta(hours=4)
 
