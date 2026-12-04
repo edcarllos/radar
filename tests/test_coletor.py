@@ -133,3 +133,24 @@ def test_fontes_diarias_nao_rodam_no_pedido_nem_duas_vezes_no_dia(tmp_path, monk
     assert len(chamadas) == 1
     c.coletar("agenda")
     assert len(chamadas) == 2
+
+
+def test_fontes_lentas_ficam_fora_do_pedido(tmp_path):
+    chamadas = []
+    c = coletor.Coletor(tmp_path, {"nvd": fonte_nvd([registro("CVE-2024-0001")]),
+                                   "usn": lambda _c, _d: chamadas.append("usn") or {}})
+    c.coletar("pedido")
+    assert chamadas == []
+    c.coletar("agenda")
+    assert chamadas == ["usn"]
+
+
+def test_copia_do_estado_para_backup(tmp_path):
+    import sqlite3
+    c = coletor.Coletor(tmp_path, {"nvd": fonte_nvd([registro("CVE-2024-0001")])})
+    c.coletar("inicial")
+    copia = tmp_path / "backup" / "state.db"
+    assert copia.exists() and not copia.with_suffix(".tmp").exists()
+    con = sqlite3.connect(copia)
+    assert con.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+    assert con.execute("SELECT count(*) FROM coleta WHERE fim IS NOT NULL").fetchone()[0] == 1

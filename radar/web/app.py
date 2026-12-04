@@ -15,6 +15,7 @@ Rotas
   /api/v1/itens          itens curados (resumo); /api/v1/item/<id> item completo
   /api/v1/alertas        alertas nacionais
   /api/v1/estado         estado do coletor (não vai para o cache)
+  /api/v1/status         avisos de operação para o vigia do servidor (fonte atrasada, coleta presa)
   /healthz               a API responde e há banco publicado
   /static/<hash>/<arq>   arquivos estáticos, cache de um ano
 """
@@ -35,13 +36,17 @@ from urllib.parse import parse_qsl, quote, urlencode
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from .. import config, cve, distros
-from . import consultas, textos
+from . import atualizar, consultas, feeds, textos
+from . import status as operacao
 
 AQUI = Path(__file__).parent
 ESTATICOS = AQUI / "static"
 LIMITE_CONSULTA_S = 0.8
 RE_CVE_ROTA = re.compile(r"^/(pt|en)/cve/(CVE-\d{4}-\d{4,7})$")
 RE_API_CVE = re.compile(r"^/api/v1/cve/(CVE-\d{4}-\d{4,7})$")
+RE_MES = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
+POR_PAGINA_KEV = 100
+FAMILIAS = ("debian", "ubuntu", "rhel", "windows")
 RE_ITEM = re.compile(r"^[a-z0-9][a-z0-9-]{1,80}$")
 SITUACOES_ITEM = ("explorado", "urgente", "atencao", "nao_afetado")
 FONTES_ALERTA = {"ctir": "CTIR Gov", "cais": "CAIS/RNP"}
@@ -127,8 +132,8 @@ class Banco:
 
 class Resposta:
     def __init__(self, status: str, corpo: bytes = b"", tipo: str = "text/html; charset=utf-8",
-                 cabecalhos: list | None = None, cache: str | None = None):
-        self.status, self.corpo, self.tipo = status, corpo, tipo
+                 cabecalhos: list | None = None, cache: str | None = None, arquivo: Path | None = None):
+        self.status, self.corpo, self.tipo, self.arquivo = status, corpo, tipo, arquivo
         self.cabecalhos = list(cabecalhos or [])
         self.cache = cache
 
@@ -456,6 +461,52 @@ def saude_fontes(estado: dict) -> list[dict]:
     return out
 
 
+def _pedacos(arq: Path, tamanho: int = 256 * 1024):
+    with open(arq, "rb") as f:
+        while bloco := f.read(tamanho):
+            yield bloco
+
+
+TIPOS_DOWNLOAD = {"cves.csv.gz": "application/gzip", "kev-distros.csv": "text/csv; charset=utf-8",
+                  "itens.json": "application/json; charset=utf-8", "alertas.json": "application/json; charset=utf-8",
+                  "NOTICE.txt": "text/plain; charset=utf-8"}
+
+
+# ---------- relatório mensal e exploradas ----------
+def relatorios(db: Banco) -> list[dict]:
+    if "relatorio" not in db.tabelas:
+        return []
+    return [{"mes": m, "parcial": bool(p)} for m, p in db.consultar("SELECT mes, parcial FROM relatorio "
+                                                                    "ORDER BY mes DESC")]
+
+
+def relatorio_mes(db: Banco, mes: str) -> dict | None:
+    if "relatorio" not in db.tabelas:
+        return None
+    r = db.consultar("SELECT dados FROM relatorio WHERE mes = ?", (mes,))
+    return json.loads(r[0]["dados"]) if r else None
+
+
+def exploradas(db: Banco, pagina: int, familia: str | None) -> dict:
+    total = db.contagem.get("kev", 0)
+    linhas = [dict(r) for r in db.consultar(
+        "SELECT c.cve, c.kev_data, c.ransomware, c.cvss, c.severidade, k.fornecedor, k.produto FROM cve c "
+        "JOIN kev k USING(cve) WHERE c.kev = 1 ORDER BY c.kev_data DESC, c.cve DESC LIMIT ? OFFSET ?",
+        (POR_PAGINA_KEV, (pagina - 1) * POR_PAGINA_KEV))]
+    rels = [r for r, i in distros.VERSOES.items() if not familia or i["familia"] == familia]
+    estados: dict[tuple, dict] = {}
+    if linhas and "cve_distro" in db.tabelas:
+        ids = [x["cve"] for x in linhas]
+        marcas = ",".join("?" * len(ids))
+        for r in db.consultar(f"SELECT cve, rel, estado, versao FROM cve_distro WHERE cve IN ({marcas})", ids):
+            estados[(r["cve"], r["rel"])] = {"estado": r["estado"], "versao": r["versao"]}
+    for x in linhas:
+        x["id"] = cve.para_id(x["cve"])
+        x["rels"] = [estados.get((x["cve"], r)) for r in rels]
+    return {"linhas": linhas, "rels": [(r, distros.VERSOES[r]["rotulo"]) for r in rels], "total": total,
+            "paginas": max((total + POR_PAGINA_KEV - 1) // POR_PAGINA_KEV, 1)}
+
+
 # ---------- aplicação ----------
 class App:
     def __init__(self):
@@ -488,6 +539,10 @@ class App:
             if environ.get("HTTP_IF_NONE_MATCH") == etag:
                 start_response("304 Not Modified", [c for c in cab if c[0] != "Content-Type"])
                 return [b""]
+        if r.arquivo is not None:  # download grande: em pedaços, sem carregar na memória
+            cab.append(("Content-Length", str(r.arquivo.stat().st_size)))
+            start_response(r.status, cab)
+            return [] if environ.get("REQUEST_METHOD") == "HEAD" else _pedacos(r.arquivo)
         corpo = b"" if environ.get("REQUEST_METHOD") == "HEAD" else r.corpo
         cab.append(("Content-Length", str(len(corpo))))
         start_response(r.status, cab)
@@ -511,6 +566,15 @@ class App:
         metodo = environ.get("REQUEST_METHOD", "GET")
         caminho = environ.get("PATH_INFO", "/") or "/"
         qs = environ.get("QUERY_STRING", "")
+        if caminho == "/api/v1/refresh":
+            if metodo != "POST":
+                return Resposta("405 Method Not Allowed", b"", cabecalhos=[("Allow", "POST")])
+            if not atualizar.mesma_origem(environ, config.SITE):
+                return _json({"erro": "origem"}, "403 Forbidden", cache="no-store")
+            status, corpo, cab = atualizar.pedir(config.PEDIDOS, self.estado_coletor)
+            r = _json(corpo, status, cache="no-store")
+            r.cabecalhos += cab
+            return r
         if metodo not in ("GET", "HEAD"):
             return Resposta("405 Method Not Allowed", b"", cabecalhos=[("Allow", "GET, HEAD")])
         if caminho.startswith("/static/"):
@@ -520,12 +584,19 @@ class App:
             dados = self.db.conexao() is not None
             return _json({"ok": True, "dados": dados, "coleta": self.db.meta.get("coleta"),
                           "gerado_em": self.db.meta.get("gerado_em")}, cache="no-store")
+        if caminho == "/.well-known/security.txt":
+            return Resposta("200 OK", SECURITY_TXT.encode(), "text/plain; charset=utf-8", cache=CACHE_PUBLICO)
         if caminho == "/api/v1/estado":
             return _json(self.estado(), cache="no-store")
+        if caminho == "/api/v1/status":
+            av = operacao.avisos(self.estado_coletor())
+            return _json({"ok": not av, "avisos": av}, cache="no-store")
         if caminho in ("/", "/pt", "/en"):
             return _redirecionar("/en/" if caminho == "/en" else "/pt/")
         if self.db.conexao() is None:
             return self.erro(environ, "503 Service Unavailable", "erro.sem_dados")
+        if caminho.startswith("/downloads/"):
+            return self.download(caminho[11:])
         if caminho == "/api/v1/cves":
             f = consultas.ler(qs, api=True)
             if f.canonica != qs:
@@ -544,6 +615,9 @@ class App:
         if caminho.startswith("/api/v1/item/"):
             i = caminho.rsplit("/", 1)[1]
             d = item(self.db, i) if RE_ITEM.match(i) else None
+            return _json(d) if d else _json({"erro": "nao_encontrado"}, "404 Not Found")
+        if caminho.startswith("/api/v1/relatorio/") and RE_MES.match(caminho[18:]):
+            d = relatorio_mes(self.db, caminho[18:])
             return _json(d) if d else _json({"erro": "nao_encontrado"}, "404 Not Found")
         if caminho == "/api/v1/alertas":
             p = _params(qs, {"fonte": tuple(FONTES_ALERTA)})
@@ -591,9 +665,29 @@ class App:
                                p=p, fontes_alerta=FONTES_ALERTA)
         if resto == "/fontes":
             return self.pagina("fontes.html", lingua, caminho, cache="public, max-age=60, s-maxage=60",
-                               fontes=saude_fontes(self.estado()))
-        if resto == "/sobre":
-            return self.pagina("sobre.html", lingua, caminho)
+                               fontes=saude_fontes(est := self.estado()), coletor=est)
+        if resto.startswith("/feeds/") and resto.endswith(".atom") and resto[7:-5] in feeds.FEEDS:
+            corpo = feeds.gerar(resto[7:-5], self.db, textos.Textos(lingua), lingua, config.SITE)
+            return Resposta("200 OK", corpo, "application/atom+xml; charset=utf-8", cache=CACHE_PUBLICO)
+        if resto == "/relatorio":
+            return self.pagina("relatorios.html", lingua, caminho, meses=relatorios(self.db))
+        if resto.startswith("/relatorio/") and RE_MES.match(resto[11:]):
+            d = relatorio_mes(self.db, resto[11:])
+            if d is None:
+                return self.erro(environ, "404 Not Found", "erro.nao_encontrado")
+            return self.pagina("relatorio.html", lingua, caminho, r=d, versoes=distros.VERSOES)
+        if resto == "/exploradas":
+            p = _params(qs, {"pagina": tuple(str(i) for i in range(2, 200)), "familia": FAMILIAS})
+            can = _canonica(p, ("familia", "pagina"))
+            if can != qs:
+                return _redirecionar(caminho + (f"?{can}" if can else ""))
+            pg = int(p.get("pagina", "1"))
+            d = exploradas(self.db, pg, p.get("familia"))
+            if pg > d["paginas"]:
+                return self.erro(environ, "404 Not Found", "erro.nao_encontrado")
+            return self.pagina("exploradas.html", lingua, caminho, d=d, p=p, pg=pg, familias=FAMILIAS)
+        if resto in ("/sobre", "/privacidade", "/api", "/conformidade"):
+            return self.pagina("texto.html", lingua, caminho, pagina=resto[1:])
         return self.erro(environ, "404 Not Found", "erro.nao_encontrado")
 
     def inicio(self, lingua: str, caminho: str) -> Resposta:
@@ -624,15 +718,28 @@ class App:
         except ValueError:
             return {}
 
+    @staticmethod
+    def estado_coletor() -> dict:
+        try:
+            return json.loads((config.CTL / "estado.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+
     def estado(self) -> dict:
         self.db.conexao()  # reabre se uma geração nova foi publicada
-        try:
-            d = json.loads((config.CTL / "estado.json").read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            d = {}
+        d = self.estado_coletor()
+        d["atualizar"] = atualizar.situacao(config.PEDIDOS, d)
         d["publicado"] = {"coleta": self.db.meta.get("coleta"), "gerado_em": self.db.meta.get("gerado_em")}
         d["agora"] = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
         return d
+
+    def download(self, nome: str) -> Resposta:
+        atual = config.serve_atual()
+        arq = atual.parent / "downloads" / nome if atual and nome in TIPOS_DOWNLOAD else None
+        if arq is None or not arq.is_file():
+            return Resposta("404 Not Found", b"", "text/plain", cache="no-store")
+        cab = [("Content-Disposition", f'attachment; filename="{nome}"')] if nome != "NOTICE.txt" else []
+        return Resposta("200 OK", tipo=TIPOS_DOWNLOAD[nome], cabecalhos=cab, cache=CACHE_PUBLICO, arquivo=arq)
 
     def estatico(self, caminho: str) -> Resposta:
         partes = caminho.split("/")
@@ -646,6 +753,12 @@ class App:
                         cache="public, max-age=31536000, immutable")
 
 
+SECURITY_TXT = f"""Contact: https://github.com/edcarllos/radar/security/advisories/new
+Expires: 2027-12-31T23:59:59Z
+Preferred-Languages: pt, en
+Canonical: {config.SITE}/.well-known/security.txt
+Policy: https://github.com/edcarllos/radar/security/policy
+"""
 AVISO_NVD = "This product uses the NVD API but is not endorsed or certified by the NVD."
 DECISOES_LISTA = ("acompanhar", "acompanhar_de_perto", "agir_em_breve", "agir_agora")
 

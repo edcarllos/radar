@@ -1,0 +1,5 @@
+# só o que o Dockerfile copia: a pasta de dados (GBs) e o .env nunca entram no contexto
+*
+!requirements.txt
+!radar/
+**/__pycache__

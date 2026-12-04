@@ -1,6 +1,7 @@
 """state.db: o que não dá para recriar a partir das fontes (coletas, eventos, histórico). Entra no backup."""
 
 import json
+import os
 from pathlib import Path
 
 from . import banco
@@ -50,6 +51,15 @@ def abrir(caminho: Path):
     return con
 
 
+def copiar(con, destino: Path) -> None:
+    """Cópia consistente (VACUUM INTO) para o backup do servidor; troca atômica, nunca fica pela metade."""
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    tmp = destino.with_suffix(".tmp")
+    tmp.unlink(missing_ok=True)
+    con.execute("VACUUM INTO ?", (str(tmp),))
+    os.replace(tmp, destino)
+
+
 def iniciar_coleta(con, inicio: str, motivo: str) -> int:
     return con.execute("INSERT INTO coleta(inicio, motivo) VALUES(?, ?)", (inicio, motivo)).lastrowid
 
@@ -93,3 +103,12 @@ def semear_itens(con, vulns: dict) -> int:
                              (it["id"], it["coletado_em"], it.get("atualizado_em") or it["coletado_em"],
                               it.get("revisao") or "", json.dumps(it.get("cves") or []))).rowcount
     return n
+
+
+def gravar_relatorios(con, novos: dict) -> None:
+    """Congela os meses fechados: um mês gravado aqui não é recalculado (URL permanente, mesmo conteúdo)."""
+    from . import relatorio
+    con.executescript(relatorio.ESQUEMA_ESTADO)
+    with banco.transacao(con):
+        con.executemany("INSERT OR IGNORE INTO relatorio VALUES(?,?,?)",
+                        [(m, d["gerado_em"], json.dumps(d, ensure_ascii=False)) for m, d in novos.items()])

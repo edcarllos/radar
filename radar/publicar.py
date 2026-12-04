@@ -14,7 +14,7 @@ from compression import zstd
 from datetime import date
 from pathlib import Path
 
-from . import banco, correcoes, estado, itens
+from . import banco, correcoes, downloads, estado, itens, relatorio
 from .fontes import curadoria
 
 ORDEM_EXPL = {"none": 0, "poc": 1, "active": 2}
@@ -293,6 +293,11 @@ def montar(destino: Path, fontes_db: Path, estado_db: Path | None, coleta: int, 
         )
         con.executemany("INSERT INTO fonte VALUES(?,?,?,?,?)",
                         est.execute("SELECT nome, ultima_tentativa, ultimo_ok, erro, info FROM fonte"))
+    else:
+        est = None
+    hoje = date.fromisoformat(data) if data else date.today()
+    relatorios_novos = relatorio.publicar(con, src, est, hoje)
+    if est is not None:
         est.close()
     con.executemany("INSERT INTO contagem VALUES(?, ?)", [
         ("cves", n),
@@ -315,6 +320,7 @@ def montar(destino: Path, fontes_db: Path, estado_db: Path | None, coleta: int, 
     con.execute("ANALYZE")
     con.close()
     return {"cves": n, "produtos": len(ids_produto), "itens": curados["itens"], "itens_estado": curados["estado"],
+            "relatorios_novos": relatorios_novos,
             "segundos_carga": round(t_carga, 1),
             "segundos_total": round(time.monotonic() - t0, 1), "serve_mb": round(destino.stat().st_size / 2**20, 1)}
 
@@ -324,6 +330,7 @@ def publicar(serve_dir: Path, fontes_db: Path, estado_db: Path | None, coleta: i
     n, pasta = _nova_geracao(serve_dir)
     try:
         r = montar(pasta / "serve.db", fontes_db, estado_db, coleta, log)
+        r["downloads"] = downloads.gerar(pasta / "serve.db", pasta / "downloads")
     except BaseException:
         shutil.rmtree(pasta, ignore_errors=True)
         raise

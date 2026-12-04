@@ -14,6 +14,7 @@ x-endurecido: &endurecido
     TZ: America/Bahia
     HOME: /tmp
     RADAR_DADOS: /data
+    RADAR_SITE: ${RADAR_SITE:-https://radar.esantos.info}
     SQLITE_TMPDIR: /data/tmp
   logging:
     driver: json-file
@@ -44,7 +45,8 @@ services:
   api:
     <<: *endurecido
     command: ["gunicorn", "-c", "radar/web/gunicorn.conf.py", "radar.web.app:app"]
-    depends_on: [coletor]
+    depends_on:
+      coletor: {condition: service_healthy}  # o coletor cria pedidos/ (uid 10001) antes de a API montar
     mem_limit: 512m
     memswap_limit: 512m
     cpu_shares: 1024
@@ -54,6 +56,8 @@ services:
     volumes:
       # a pasta inteira, só leitura: montar subpastas faria o Docker criá-las como root antes do coletor
       - ${RADAR_DADOS}:/data:ro
+      # "Atualizar agora": a única pasta em que a API escreve (pedido e hora do último pedido aceito)
+      - ${RADAR_DADOS}/pedidos:/data/pedidos
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=5).status != 200)"]
       interval: 30s

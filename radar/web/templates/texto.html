@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block titulo %}{{ t(pagina ~ '.titulo') }} · {{ t('site.nome') }}{% endblock %}
+{% block conteudo %}
+<article class="texto">
+<h1>{{ t(pagina ~ '.titulo') }}</h1>
+{% include pagina ~ '_' ~ lingua ~ '.html' %}
+</article>
+{% endblock %}

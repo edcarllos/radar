@@ -7,12 +7,14 @@ DADOS = Path(os.environ.get("RADAR_DADOS", "/data"))
 FONTES_DB = Path(os.environ.get("RADAR_FONTES_DB", DADOS / "src" / "sources.db"))
 SERVE = DADOS / "serve"              # gen-N/serve.db e o link "atual"
 ESTADO_DB = DADOS / "state" / "state.db"
-CTL = DADOS / "ctl"                  # pedido de atualização, pulso do coletor, trava
+CTL = DADOS / "ctl"                  # pulso do coletor, trava
+PEDIDOS = DADOS / "pedidos"          # pedido de "Atualizar agora": a única pasta em que a API escreve
 DOWNLOADS = DADOS / "downloads"
 MEDICOES = DADOS / "medicoes.jsonl"
 SEGREDOS = Path(os.environ.get("RADAR_SEGREDOS", "/run/secrets"))
 AGENTE = "radar/2 (+https://github.com/edcarllos/radar)"
 BUILD = os.environ.get("RADAR_BUILD", "dev")
+SITE = os.environ.get("RADAR_SITE", "https://radar.esantos.info").rstrip("/")  # links absolutos (feeds, NOTICE)
 
 
 def segredo(nome: str) -> str | None:
@@ -30,3 +32,9 @@ def serve_atual() -> Path | None:
         return (SERVE / os.readlink(link)) / "serve.db"
     except OSError:
         return None
+
+# Agenda das fontes (o coletor usa; a API usa para dizer quando uma fonte está atrasada).
+# Pesadas (arquivos grandes, minutos de CPU): uma vez por dia, e nunca no "Atualizar agora".
+DIARIAS = frozenset({"debian", "ubuntu", "redhat", "msrc"})
+# Fora do "Atualizar agora": dependem da ubuntu.com, que às vezes leva minutos.
+LENTAS = frozenset({"usn", "ubuntu_cve"})

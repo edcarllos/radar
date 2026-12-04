@@ -22,8 +22,8 @@ def chamar(a, caminho, qs="", metodo="GET", **cab):
     return int(out["status"].split()[0]), {k.lower(): v for k, v in out["cab"]}, corpo
 
 
-@pytest.fixture
-def app(tmp_path, monkeypatch):
+def preparar_dados(tmp_path):
+    """Coleta e publica um conjunto pequeno de dados em `tmp_path` (também usado pelo teste no navegador)."""
     regs = [registro(f"CVE-2024-{i:04d}", mod=f"2026-01-{1 + i % 28:02d}T00:00:00.000") for i in range(1, 121)]
     regs[0]["cve"]["descriptions"][0]["value"] = "Remote code execution in openssl"
     def fonte_debian(con, _d):
@@ -66,13 +66,20 @@ def app(tmp_path, monkeypatch):
                                    "debian": fonte_debian, "curadoria": fonte_curadoria,
                                    "nacionais": fonte_nacionais})
     c.coletar("inicial")
+
+
+@pytest.fixture
+def app(tmp_path, monkeypatch):
+    preparar_dados(tmp_path)
     monkeypatch.setattr(config, "SERVE", tmp_path / "serve")
     monkeypatch.setattr(config, "CTL", tmp_path / "ctl")
+    monkeypatch.setattr(config, "PEDIDOS", tmp_path / "pedidos")
     return webapp.App()
 
 
 def test_paginas_basicas_e_cabecalhos(app):
     for caminho in ("/pt/", "/pt/cves", "/pt/cve/CVE-2024-0001", "/pt/sobre", "/pt/itens", "/pt/alertas",
+                    "/pt/privacidade", "/pt/api", "/pt/conformidade", "/en/", "/en/sobre", "/en/item/openssl-2026-01",
                     "/pt/fontes", "/pt/item/openssl-2026-01"):
         s, cab, corpo = chamar(app, caminho)
         assert s == 200, caminho
@@ -219,3 +226,144 @@ def test_itens_alertas_e_fontes(app):
     # fontes: as que rodaram estão em dia, as que nunca rodaram aparecem sem coleta
     f = chamar(app, "/pt/fontes")[2].decode()
     assert "Em dia" in f and "Sem coleta ainda" in f and "CC0 1.0" in f
+
+
+def _refresh(app, origem="http://radar.test", **cab):
+    return chamar(app, "/api/v1/refresh", metodo="POST", host="radar.test", origin=origem,
+                  x_radar_atualizar="1", **cab)
+
+
+def test_atualizar_agora(app, tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "PEDIDOS", tmp_path / "pedidos")
+    assert chamar(app, "/api/v1/refresh")[0] == 405
+    # sem o cabeçalho próprio, de outra origem ou de outro site: 403
+    assert chamar(app, "/api/v1/refresh", metodo="POST", host="radar.test", origin="http://radar.test")[0] == 403
+    assert _refresh(app, origem="https://mal.example")[0] == 403
+    assert _refresh(app, sec_fetch_site="cross-site")[0] == 403
+    # a coleta inicial do fixture acabou agora: dentro da janela de 30 min
+    s, cab, corpo = _refresh(app)
+    assert s == 429 and int(cab["retry-after"]) > 1700 and json.loads(corpo)["resultado"] == "aguarde"
+    assert not (tmp_path / "pedidos" / "atualizar.pedido").exists()
+
+
+def test_atualizar_agora_um_pedido_so(app, tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    monkeypatch.setattr(config, "PEDIDOS", tmp_path / "pedidos")
+    monkeypatch.setattr(webapp.App, "estado_coletor", staticmethod(lambda: {"ultima_coleta": {
+        "fim": "2026-01-01T00:00:00Z"}}))
+    with ThreadPoolExecutor(32) as ex:
+        res = list(ex.map(lambda _: _refresh(app), range(100)))
+    corpos = [json.loads(r[2])["resultado"] for r in res]
+    assert corpos.count("pedido_aceito") == 1
+    assert all(r[0] == 202 for r in res) and set(corpos) == {"pedido_aceito", "em_andamento"}
+    assert (tmp_path / "pedidos" / "atualizar.pedido").exists()
+    # o coletor consome o pedido: dentro da janela, o próximo recebe 429
+    (tmp_path / "pedidos" / "atualizar.pedido").unlink()
+    assert _refresh(app)[0] == 429
+    e = json.loads(chamar(app, "/api/v1/estado")[2])["atualizar"]
+    assert e["espera_s"] > 1700 and not e["na_fila"]
+
+
+def test_i18n_chaves_iguais_e_usadas():
+    import re
+    from pathlib import Path
+    pasta = Path(webapp.__file__).parent
+    pt = json.loads((pasta / "i18n" / "pt.json").read_text(encoding="utf-8"))
+    en = json.loads((pasta / "i18n" / "en.json").read_text(encoding="utf-8"))
+    assert set(pt) == set(en)
+    assert all(v.strip() for v in en.values())
+    usadas = set()
+    for arq in (pasta / "templates").glob("*.html"):
+        usadas |= set(re.findall(r"(?<![\w.])t\('([a-z_.]+[a-z_])'[,)]", arq.read_text(encoding="utf-8")))
+    assert usadas - set(pt) == set()
+
+
+def test_paginas_em_ingles(app):
+    s, _, corpo = chamar(app, "/en/item/openssl-2026-01")
+    html = corpo.decode()
+    assert s == 200 and '<html lang="en">' in html and "Curated text is in Portuguese only." in html
+    assert 'lang="pt-BR">OpenSSL: execução remota' in html  # texto curado marcado como português
+    assert 'href="/pt/item/openssl-2026-01"' in html  # troca de idioma na mesma página
+    s, _, corpo = chamar(app, "/en/")
+    assert s == 200 and "Update now" in corpo.decode() and "Atualizar agora" not in corpo.decode()
+    s, cab, corpo = chamar(app, "/.well-known/security.txt")
+    assert s == 200 and corpo.startswith(b"Contact: https://github.com/edcarllos/radar/security")
+
+
+def test_downloads(app):
+    import csv
+    import gzip
+    s, cab, corpo = chamar(app, "/downloads/cves.csv.gz")
+    assert s == 200 and cab["content-type"] == "application/gzip" and int(cab["content-length"]) == len(corpo)
+    linhas = list(csv.reader(io.StringIO(gzip.decompress(corpo).decode())))
+    assert linhas[0][:3] == ["cve", "publicado", "status"] and len(linhas) == 121
+    kev = list(csv.reader(io.StringIO(chamar(app, "/downloads/kev-distros.csv")[2].decode())))
+    assert kev[1][:4] == ["CVE-2024-0001", kev[1][1], "deb12", "c"]
+    itens = json.loads(chamar(app, "/downloads/itens.json")[2])["itens"]
+    assert itens[0]["id"] == "openssl-2026-01" and "revisao" not in itens[0]
+    assert b"not endorsed or certified by the NVD" in chamar(app, "/downloads/NOTICE.txt")[2]
+    assert chamar(app, "/downloads/../serve.db")[0] == 404 and chamar(app, "/downloads/x.csv")[0] == 404
+    assert chamar(app, "/downloads/cves.csv.gz", metodo="HEAD")[2] == b""
+
+
+def test_feeds_atom(app, monkeypatch):
+    import xml.etree.ElementTree as ET
+    monkeypatch.setattr(config, "SITE", "https://radar.exemplo")
+    ns = {"a": "http://www.w3.org/2005/Atom"}
+    for nome in ("itens", "kev", "alertas"):
+        s, cab, corpo = chamar(app, f"/pt/feeds/{nome}.atom", host="outro.host")
+        assert s == 200 and cab["content-type"].startswith("application/atom+xml")
+        raiz = ET.fromstring(corpo)
+        entradas = raiz.findall("a:entry", ns)
+        assert entradas, nome
+        assert "outro.host" not in corpo.decode()  # links nunca vêm do Host
+    raiz = ET.fromstring(chamar(app, "/en/feeds/itens.atom")[2])
+    e = raiz.find("a:entry", ns)
+    assert e.find("a:link", ns).get("href") == "https://radar.exemplo/en/item/openssl-2026-01"
+    assert "Radar suggestion" in e.find("a:summary", ns).text
+    assert chamar(app, "/pt/feeds/nada.atom")[0] == 404
+
+
+def test_relatorio_e_exploradas(app):
+    from datetime import date
+    mes = date.today().strftime("%Y-%m")
+    s, _, corpo = chamar(app, "/pt/relatorio")
+    assert s == 200 and f"/pt/relatorio/{mes}" in corpo.decode() and "/pt/relatorio/2026-11" in corpo.decode()
+    s, _, corpo = chamar(app, f"/pt/relatorio/{mes}")
+    assert s == 200 and "parciais" in corpo.decode()
+    d = json.loads(chamar(app, f"/api/v1/relatorio/{mes}")[2])
+    assert d["parcial"] and d["mes"] == mes and "distros" in d
+    assert chamar(app, "/pt/relatorio/1999-01")[0] == 404 and chamar(app, "/pt/relatorio/2026-13")[0] == 404
+    s, _, corpo = chamar(app, "/pt/exploradas")
+    html = corpo.decode()
+    assert s == 200 and "CVE-2024-0001" in html and "estado-c" in html
+    assert "CVE-2024-0001" in chamar(app, "/en/exploradas", "familia=debian")[2].decode()
+    assert chamar(app, "/pt/exploradas", "pagina=1")[0] == 400  # a página 1 é a URL sem parâmetro
+    assert chamar(app, "/pt/exploradas", "pagina=5")[0] == 404
+    assert chamar(app, "/pt/exploradas", "familia=bsd")[0] == 400
+
+
+def test_status_de_operacao():
+    from datetime import UTC, datetime
+
+    from radar.web import status
+    agora = datetime(2026, 12, 4, 12, tzinfo=UTC)
+    est = {"pulso": "2026-12-04T11:59:40Z", "coletando": None, "fontes": [
+        {"nome": "kev", "ultimo_ok": "2026-12-04T10:00:00Z", "erro": None},
+        {"nome": "usn", "ultimo_ok": "2026-12-04T02:00:00Z", "erro": "ErroFonte: só 282 avisos"},
+        {"nome": "debian", "ultimo_ok": "2026-12-03T08:00:00Z", "erro": None},
+        {"nome": "redhat", "ultimo_ok": "2026-12-02T08:00:00Z", "erro": None}]}
+    av = {a["chave"]: a["texto"] for a in status.avisos(est, agora)}
+    assert set(av) == {"atraso-usn", "atraso-redhat"}  # debian é diária: 28 h ainda está no prazo
+    assert "282 avisos" in av["atraso-usn"]
+    est = {"pulso": "2026-12-04T11:30:00Z", "coletando": {"id": 9, "inicio": "2026-12-04T08:00:00Z",
+                                                       "motivo": "agenda", "fonte": "nvd"}, "fontes": []}
+    assert {a["chave"] for a in status.avisos(est, agora)} == {"sem-pulso", "presa-9"}
+    est["coletando"]["motivo"] = "inicial"  # a carga inicial leva horas de propósito
+    assert {a["chave"] for a in status.avisos(est, agora)} == {"sem-pulso"}
+
+
+def test_rota_status(app):
+    s, cab, corpo = chamar(app, "/api/v1/status")
+    assert s == 200 and "no-store" in cab["cache-control"]
+    assert set(json.loads(corpo)) == {"ok", "avisos"}

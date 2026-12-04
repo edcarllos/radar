@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block titulo %}{{ t('relatorio.titulo_mes', mes=r.mes) }} · {{ t('site.nome') }}{% endblock %}
+{% block conteudo %}
+<article class="relatorio">
+<p class="sutil nao-imprimir"><a href="/{{ lingua }}/relatorio">{{ t('relatorio.titulo') }}</a></p>
+<h1>{{ t('relatorio.titulo_mes', mes=r.mes) }}</h1>
+<p class="sutil">{% if r.parcial %}{{ t('relatorio.parcial_texto', data=r.gerado_em|data(lingua)) }}{% else %}{{ t('relatorio.fechado_texto', data=r.gerado_em|data(lingua)) }}{% endif %}</p>
+
+<section class="cartao">
+  <h2>{{ t('relatorio.resumo') }}</h2>
+  <dl class="pares">
+    <dt>{{ t('relatorio.kev_total') }}</dt><dd>{{ r.kev.total }}{% if r.kev.ransomware %} ({{ t('relatorio.ransomware', n=r.kev.ransomware) }}){% endif %}</dd>
+    <dt>{{ t('relatorio.nvd_total') }}</dt><dd>{{ r.nvd.publicados|milhar(lingua) }}</dd>
+    <dt>{{ t('relatorio.alertas_total') }}</dt><dd>{{ r.alertas.total }} (CTIR Gov {{ r.alertas.ctir }}, CAIS {{ r.alertas.cais }})</dd>
+    <dt>{{ t('relatorio.itens_novos') }}</dt><dd>{{ r.itens_novos|length }}</dd>
+  </dl>
+</section>
+
+<section class="cartao">
+  <h2>{{ t('relatorio.indicadores') }}</h2>
+  <p class="sutil">{{ t('relatorio.indicadores_desc') }}</p>
+  {% if r.distros %}
+  <div class="rolagem">
+  <table class="tabela compacta">
+    <caption class="visualmente-oculto">{{ t('relatorio.indicadores') }}</caption>
+    <thead><tr><th scope="col">{{ t('col.versao_so') }}</th><th scope="col">{{ t('relatorio.afetados') }}</th><th scope="col">{{ t('relatorio.corrigidos_hoje') }}</th><th scope="col">{{ t('relatorio.ate7') }}</th><th scope="col">{{ t('relatorio.ate30') }}</th><th scope="col">{{ t('relatorio.mediana') }}</th><th scope="col">{{ t('relatorio.sem_correcao') }}</th></tr></thead>
+    <tbody>
+    {% for x in r.distros %}
+      <tr>
+        <th scope="row">{{ versoes[x.rel].rotulo if x.rel in versoes else x.rel }}</th>
+        <td>{{ x.afetados }}</td>
+        <td>{{ (x.corrigidos / x.afetados)|pct(lingua) }} ({{ x.corrigidos }}){% if x.so_pro %}<div class="sutil">{{ t('relatorio.so_pro', n=x.so_pro) }}</div>{% endif %}</td>
+        {% if x.familia in ('debian', 'ubuntu') %}
+        <td>{{ x.ate7 }}{% if x.sem_data %}<div class="sutil">{{ t('relatorio.sem_data', n=x.sem_data) }}</div>{% endif %}</td>
+        <td>{{ x.ate30 }}</td>
+        <td>{{ x.mediana_dias|numero(1, lingua) if x.mediana_dias is not none else '–' }}</td>
+        {% else %}
+        <td colspan="3" class="sutil">{{ t('relatorio.sem_datas_fonte') }}</td>
+        {% endif %}
+        <td>{{ x.sem_correcao }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}<p class="sutil">{{ t('lista.vazia') }}</p>{% endif %}
+  <p class="sutil">{{ t('relatorio.ppsi') }} <a href="/{{ lingua }}/conformidade">{{ t('conformidade.titulo') }}</a>.</p>
+</section>
+
+<div class="grade-cve">
+<section class="cartao">
+  <h2>{{ t('relatorio.categorias') }}</h2>
+  {% if r.kev.categorias %}<ul>{% for c, n in r.kev.categorias.items() %}<li>{{ c }}: {{ n }}</li>{% endfor %}</ul>{% else %}<p class="sutil">{{ t('lista.vazia') }}</p>{% endif %}
+</section>
+<section class="cartao">
+  <h2>{{ t('relatorio.epss') }}</h2>
+  <ul>{% for f in r.kev.epss_faixas %}<li>{{ f.de|pct(lingua) }} – {{ f.ate|pct(lingua) }}: {{ f.n }}</li>{% endfor %}</ul>
+  <p class="sutil">{{ t('relatorio.epss_desc') }}</p>
+</section>
+</div>
+
+<section class="cartao">
+  <h2>{{ t('relatorio.kev_lista') }}</h2>
+  {% if r.kev.lista %}
+  <div class="rolagem">
+  <table class="tabela compacta">
+    <caption class="visualmente-oculto">{{ t('relatorio.kev_lista') }}</caption>
+    <thead><tr><th scope="col">{{ t('col.data') }}</th><th scope="col">{{ t('col.cve') }}</th><th scope="col">{{ t('col.produto') }}</th></tr></thead>
+    <tbody>{% for k in r.kev.lista|reverse %}<tr><td>{{ k.adicionado|data(lingua) }}</td><td><a class="id" href="/{{ lingua }}/cve/{{ k.cve }}">{{ k.cve }}</a>{% if k.ransomware %} <span class="selo selo-kev">ransomware</span>{% endif %}</td><td>{{ k.fornecedor }} · {{ k.produto }}</td></tr>{% endfor %}</tbody>
+  </table>
+  </div>
+  {% else %}<p class="sutil">{{ t('lista.vazia') }}</p>{% endif %}
+</section>
+
+{% if r.alertas.lista %}
+<section class="cartao">
+  <h2>{{ t('alertas.titulo') }}</h2>
+  <ul>{% for a in r.alertas.lista %}<li><span class="data">{{ a.data|data(lingua) }}</span> {{ a.fonte }}: <a href="{{ a.url }}" rel="noopener" lang="pt-BR">{{ a.titulo }}</a></li>{% endfor %}</ul>
+</section>
+{% endif %}
+
+{% if r.itens_novos %}
+<section class="cartao">
+  <h2>{{ t('relatorio.itens_novos') }}</h2>
+  <ul>{% for i in r.itens_novos %}<li><a href="/{{ lingua }}/item/{{ i.id }}" lang="pt-BR">{{ i.titulo }}</a></li>{% endfor %}</ul>
+</section>
+{% endif %}
+<p class="sutil">{{ t('rodape.prazos') }} <a href="/api/v1/relatorio/{{ r.mes }}">JSON</a></p>
+</article>
+{% endblock %}
