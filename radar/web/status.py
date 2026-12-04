@@ -69,7 +69,7 @@ def _convivencia(c: dict | None, agora: datetime) -> list[dict]:
     comparaveis = [s for s in ultimos if s.get("comparavel")]
     if comparaveis and comparaveis[-1].get("nao_explicadas"):
         s = comparaveis[-1]
-        return [{"chave": f"convivencia-{s['v1_coleta']}",
+        return [{"chave": f"convivencia-{s['dia']}",
                  "texto": f"convivência v1 × v2 em {s['dia']}: {s['nao_explicadas']} diferença(s) não explicada(s) "
                           f"de {s['diferencas']}"}]
     return []

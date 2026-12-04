@@ -286,6 +286,10 @@ class Coletor:
                         "AND motivo NOT LIKE '%(interrompida)'")
         self.painel.atualizar(fontes=estado.fontes(est), proxima=_iso(self.proxima()))
         if self.conviver:
+            try:  # explicações novas (código ou convivencia_explicadas.json) valem também para os dias já gravados
+                convivencia.reclassificar(est, self.pasta_conv, log=log)
+            except Exception as e:  # noqa: BLE001
+                log(f"convivência: reclassificação falhou: {type(e).__name__}: {e}"[:500])
             self.painel.atualizar(convivencia=convivencia.painel(est))
         est.close()
         parar = threading.Event()

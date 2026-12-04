@@ -85,7 +85,9 @@ def indice(v1: Path, serve: Path, downloads: Path) -> dict:
 def kev(exploradas: Path | dict, serve: Path, limite: int | None = 12) -> dict:
     d = exploradas if isinstance(exploradas, dict) else json.loads(exploradas.read_text(encoding="utf-8"))
     con = sqlite3.connect(f"file:{serve}?mode=ro", uri=True)
-    v2 = {(cve.para_id(c), r): (e, v, p) for c, r, e, v, p in con.execute("SELECT * FROM cve_distro")}
+    # só as linhas dos CVEs do KEV: a tabela inteira passa de 1 GB em memória no Python
+    v2 = {(cve.para_id(c), r): (e, v, p) for c, r, e, v, p in con.execute(
+        "SELECT d.cve, d.rel, d.estado, d.versao, d.pacote FROM cve_distro d JOIN kev k USING(cve)")}
     kev_v2 = {cve.para_id(c) for (c,) in con.execute("SELECT cve FROM kev")}
     por_rel: dict[str, Counter] = {r: Counter() for r in distros.VERSOES}
     exemplos: dict[str, list] = {r: [] for r in distros.VERSOES}

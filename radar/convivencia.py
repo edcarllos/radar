@@ -54,18 +54,17 @@ def _explicadas() -> dict:
 
 
 # ---------------------------------------------------------------- classificação
-# Fonte da v1 (nome em coleta.fontes_estado) -> o que ela alimenta na v1 ("itens:<família>" nas linhas dos itens,
-# "kev:<família>" no exploradas.json). Se a própria v1 diz que a fonte falhou ou está desatualizada, a diferença
-# nesse alvo tem causa comprovada do lado da v1. Na v1, o KEV do Ubuntu vem do OVAL, do UCT e do USN (completo.py),
-# não das páginas por CVE; o do Debian, do tracker.
+# Fonte da v1 (nome em coleta.fontes_estado) -> alvo no exploradas.json da v1 ("kev:<família>"). Se a própria v1
+# diz que a fonte falhou ou está desatualizada, a diferença no KEV dessa família conta como explicada, mas o dia fica
+# marcado como "não validado" nela (o critério não aceita o Patch Tuesday sem a Microsoft da v1 em dia). Nos itens
+# não há regra assim: na 1ª comparação ela escondia casos em que a v1 era o lado mais novo (exim4, ruby).
+# Na v1 o KEV do Ubuntu vem do OVAL, do UCT e do USN (completo.py), não das páginas por CVE.
 FONTE_V1 = {
-    "Ubuntu (páginas de CVE)": {"itens:ubuntu"},
-    "Ubuntu OVAL": {"itens:ubuntu", "kev:ubuntu"},
-    "Ubuntu CVE Tracker": {"itens:ubuntu", "kev:ubuntu"},
-    "Avisos USN": {"itens:ubuntu", "kev:ubuntu"},
-    "Debian Security Tracker": {"itens:debian", "kev:debian"},
-    "Avisos DSA/DLA": {"itens:debian"},
-    "Red Hat (dados de segurança)": {"itens:rhel", "kev:rhel"},
+    "Ubuntu OVAL": {"kev:ubuntu"},
+    "Ubuntu CVE Tracker": {"kev:ubuntu"},
+    "Avisos USN": {"kev:ubuntu"},
+    "Debian Security Tracker": {"kev:debian"},
+    "Red Hat (dados de segurança)": {"kev:rhel"},
     "Microsoft (Security Update Guide)": {"kev:windows"},
 }
 
@@ -78,11 +77,6 @@ def fontes_v1_fora(vulns: dict) -> dict[str, str]:
             for fam in FONTE_V1.get(f.get("fonte"), ()):
                 out[fam] = f"{f['fonte']} ({f.get('estado')})"
     return out
-
-
-def _familias_linhas(v1: dict, v2: dict) -> set[str]:
-    from . import distros
-    return {"itens:" + distros.VERSOES.get(rel, {}).get("familia", rel) for rel in _rels_diferentes(v1, v2)}
 
 
 def _por_fonte_v1(familias: set[str], fora: dict[str, str]) -> str | None:
@@ -172,50 +166,56 @@ def epss_do_dia(dia: str, cves: set[str], pasta: Path) -> dict[str, float]:
     return out
 
 
-def classificar_itens(r: dict, exp: dict, fora: dict | None = None, epss_cve: dict | None = None,
-                      epss_outro: dict | None = None, cves_v1: dict | None = None,
-                      lista_ubuntu: set[str] | None = None) -> list[dict]:
-    """`epss_cve`: item -> CVE cujo EPSS a v1 mostra; `epss_outro`: {dia: {cve: nota}} de outro arquivo do EPSS;
-    `cves_v1`: item -> CVEs na v1; `lista_ubuntu`: CVEs que a Ubuntu por CVE acompanha (None: não conferir)."""
-    fora, epss_cve, epss_outro, cves_v1 = fora or {}, epss_cve or {}, epss_outro or {}, cves_v1 or {}
-    out = []
-    for i in r["so_v1"]:
-        out.append({"tipo": "item_so_v1", "id": i, "explicacao": None})
-    for i in r["so_v2"]:
-        out.append({"tipo": "item_so_v2", "id": i, "explicacao": None})
-    for campo, c in r["campos"].items():
-        for d in c["exemplos"]:
-            e = None
-            if campo == "linhas_deb_ubu":
-                e = (_explica_ubuntu(d["v1"], d["v2"])
-                     or _por_fonte_v1(_familias_linhas(d["v1"], d["v2"]), fora))
-            elif campo == "pontuacao":
-                e = (_explica_pontuacao(d["v1"], d["v2"])
-                     or _explica_epss(d["v1"], d["v2"], epss_cve.get(d["id"]), epss_outro)
-                     or _explica_prioridade_cache(d["v1"], d["v2"], cves_v1.get(d["id"], []), lista_ubuntu))
-            elif campo == "linhas_rhel":
-                e = (_explica_rhel(d["id"], d["v1"], d["v2"], exp.get("linhas_rhel", []))
-                     or _por_fonte_v1(_familias_linhas(d["v1"], d["v2"]), fora))
-            out.append({"tipo": campo, "id": d["id"], "v1": d["v1"], "v2": d["v2"], "explicacao": e})
+def brutas(ri: dict, rk: dict) -> list[dict]:
+    """Diferenças brutas (sem explicação) de `paridade_itens.comparar` e `paridade.kev`."""
+    out = [{"tipo": "item_so_v1", "id": i} for i in ri["so_v1"]]
+    out += [{"tipo": "item_so_v2", "id": i} for i in ri["so_v2"]]
+    for campo, c in ri["campos"].items():
+        out += [{"tipo": campo, "id": d["id"], "v1": d["v1"], "v2": d["v2"]} for d in c["exemplos"]]
+    for rel, c in rk.items():
+        out += [{"tipo": f"kev_{d['tipo']}", "id": d["cve"], "rel": rel, "v1": d["v1"], "v2": d["v2"]}
+                for d in c["exemplos"]]
     return out
 
 
-def classificar_kev(r: dict, exp: dict, fora: dict | None = None) -> list[dict]:
+def explicar(d: dict, ctx: dict, exp: dict) -> str | None:
+    """Causa comprovada da diferença `d` ou None. `ctx`: o que a comparação guardou (ver `comparar`)."""
     from . import distros
-    fora = fora or {}
-    fixas = {(x["cve"], x["rel"]): x["motivo"] for x in exp.get("kev", [])}
-    out = []
-    for rel, c in r.items():
-        for d in c["exemplos"]:
-            if d["tipo"] == "explicada_uct_retired":
-                e = "Ubuntu: a v1 lia só active/ do UCT; o VEX traz 'decided to not fix' (adiado)"
-            elif d["tipo"] == "explicada_fornecedor":
-                e = "Windows: a v1 só consultava a Microsoft com fornecedor 'Microsoft' no KEV"
-            else:
-                e = fixas.get((d["cve"], rel)) or _por_fonte_v1({"kev:" + distros.VERSOES[rel]["familia"]}, fora)
-            out.append({"tipo": f"kev_{d['tipo']}", "id": d["cve"], "rel": rel, "v1": d["v1"], "v2": d["v2"],
-                        "explicacao": e})
-    return out
+    t = d["tipo"]
+    if t == "linhas_deb_ubu":
+        return _explica_ubuntu(d["v1"], d["v2"])
+    if t == "pontuacao":
+        lista = ctx.get("lista_ubuntu")
+        return (_explica_pontuacao(d["v1"], d["v2"])
+                or _explica_epss(d["v1"], d["v2"], (ctx.get("epss_cve") or {}).get(d["id"]),
+                                 ctx.get("epss_outro") or {})
+                or _explica_prioridade_cache(d["v1"], d["v2"], (ctx.get("cves_v1") or {}).get(d["id"], []),
+                                             set(lista) if lista is not None else None))
+    if t == "linhas_rhel":
+        return _explica_rhel(d["id"], d["v1"], d["v2"], exp.get("linhas_rhel", []))
+    if t == "kev_explicada_uct_retired":
+        return "Ubuntu: a v1 lia só active/ do UCT; o VEX traz 'decided to not fix' (adiado)"
+    if t == "kev_explicada_fornecedor":
+        return "Windows: a v1 só consultava a Microsoft com fornecedor 'Microsoft' no KEV"
+    if t.startswith("kev_"):
+        fixas = {(x["cve"], x["rel"]): x["motivo"] for x in exp.get("kev", [])}
+        return (fixas.get((d["id"], d["rel"]))
+                or _por_fonte_v1({"kev:" + distros.VERSOES[d["rel"]]["familia"]}, ctx.get("fora") or {}))
+    return None
+
+
+def classificar(difs: list[dict], ctx: dict, exp: dict) -> list[dict]:
+    return [{**d, "explicacao": explicar(d, ctx, exp)} for d in difs]
+
+
+def _resumir(difs: list[dict], motivos: list[str], fora: dict, base: dict) -> dict:
+    nao_exp = sum(1 for d in difs if not d["explicacao"])
+    por_fonte = sum(1 for d in difs if (d["explicacao"] or "").startswith("v1 sem dado atual"))
+    return {**base, "comparavel": not motivos, "nao_comparavel": motivos, "diferencas": len(difs),
+            "explicadas": len(difs) - nao_exp, "nao_explicadas": nao_exp, "por_fonte_v1": por_fonte,
+            # alvos que a v1 não tinha atuais nesse dia: o que o dia não valida (ex.: kev:windows)
+            "nao_validado": sorted(fora), "v1_fontes_fora": sorted(set(fora.values())),
+            "limpo": not motivos and not nao_exp}
 
 
 # ---------------------------------------------------------------- comparação
@@ -233,23 +233,25 @@ def epss_suspeitos(vulns: dict, ri: dict) -> set[str]:
             if cve_de.get(d["id"]) and _familias_pontuacao(d["v1"], d["v2"]) == {"epss"}}
 
 
+DEFASAGEM_MAX = timedelta(hours=3)
+
+
 def comparar(serve_db: Path, downloads: Path, vulns: dict, exploradas: dict, fontes: list[dict],
-             agora: datetime | None = None, epss_outro=None, lista_ubuntu: set[str] | None = None) -> dict:
+             agora: datetime | None = None, epss_outro=None, lista_ubuntu: set[str] | None = None,
+             v2_inicio: datetime | None = None) -> dict:
     """`epss_outro(dias, cves)` -> {dia: {cve: nota}}: lê o EPSS de outros dias (rede); None nos testes.
-    `lista_ubuntu`: CVEs que a fonte Ubuntu por CVE acompanha (`itens.cves_curados`)."""
+    `lista_ubuntu`: CVEs que a fonte Ubuntu por CVE acompanha (`itens.cves_curados`).
+    `v2_inicio`: início da coleta "convivencia" da v2 (alinhada com a v1)."""
     agora = agora or datetime.now(FUSO)
     dia = agora.astimezone(FUSO).date().isoformat()
     con = sqlite3.connect(f"file:{serve_db}?mode=ro", uri=True)
     v2_itens = [json.loads(d) for (d,) in con.execute("SELECT dados FROM item ORDER BY ordem")]
     meta = dict(con.execute("SELECT chave, valor FROM meta"))
     con.close()
-    exp = _explicadas()
     ri = paridade_itens.comparar(vulns.get("itens", []), v2_itens, limite=None)
     rk = paridade.kev(exploradas, serve_db, limite=None)
-    fora = fontes_v1_fora(vulns)
     v1c = vulns.get("coleta") or {}
     epss_v2 = (meta.get("epss_modelo") or "").rpartition(" ")[2][:10] or None
-    epss_cve = {i["id"]: (i.get("pontuacao") or {}).get("epss_cve") for i in vulns.get("itens", [])}
     outro = {}
     suspeitos = epss_suspeitos(vulns, ri)
     if suspeitos and epss_v2 and epss_outro:
@@ -258,13 +260,18 @@ def comparar(serve_db: Path, downloads: Path, vulns: dict, exploradas: dict, fon
             outro = epss_outro([anterior], suspeitos)
         except Exception:  # noqa: BLE001 - sem o arquivo, as diferenças ficam "não explicadas"
             outro = {}
-    cves_v1 = {i["id"]: i.get("cves") or [] for i in vulns.get("itens", [])}
-    difs = classificar_itens(ri, exp, fora, epss_cve, outro, cves_v1, lista_ubuntu) + classificar_kev(rk, exp, fora)
+    fora = fontes_v1_fora(vulns)
+    ctx = {"fora": fora, "epss_outro": outro,
+           "epss_cve": {i["id"]: (i.get("pontuacao") or {}).get("epss_cve") for i in vulns.get("itens", [])},
+           "cves_v1": {i["id"]: i.get("cves") or [] for i in vulns.get("itens", [])},
+           "lista_ubuntu": sorted(lista_ubuntu) if lista_ubuntu is not None else None}
+    difs = classificar(brutas(ri, rk), ctx, _explicadas())
     entrada = {
         "v1": {"coleta": v1c.get("id"), "data": v1c.get("data"), "kev_versao": v1c.get("kev_versao"),
                "itens": len(vulns.get("itens", [])), "kev": len(exploradas.get("itens", [])),
                "fontes": {f.get("fonte"): [f.get("estado"), f.get("copia")] for f in v1c.get("fontes_estado") or []}},
         "v2": {"coleta": meta.get("coleta"), "gerado_em": meta.get("gerado_em"), "data": dia,
+               "inicio_coleta": v2_inicio.isoformat(timespec="seconds") if v2_inicio else None,
                "kev_versao": _kev_versao(downloads), "epss_modelo": meta.get("epss_modelo"),
                "fontes": {f["nome"]: f.get("ultimo_ok") for f in fontes}},
     }
@@ -273,7 +280,14 @@ def comparar(serve_db: Path, downloads: Path, vulns: dict, exploradas: dict, fon
         motivos.append(f"v1 coletou em {v1c.get('data')}, a v2 compara em {dia}")
     if entrada["v1"]["kev_versao"] != entrada["v2"]["kev_versao"]:
         motivos.append(f"catálogo KEV {entrada['v1']['kev_versao']} na v1 e {entrada['v2']['kev_versao']} na v2")
-    nao_exp = [d for d in difs if not d["explicacao"]]
+    try:
+        v1_hora = datetime.fromisoformat(v1c.get("id") or "")
+    except ValueError:
+        v1_hora = None
+    if v2_inicio is None or v1_hora is None:
+        motivos.append("sem coleta da v2 alinhada com a da v1")
+    elif abs(v2_inicio - v1_hora) > DEFASAGEM_MAX:
+        motivos.append(f"defasagem de {abs(v2_inicio - v1_hora).total_seconds() / 3600:.1f} h entre as coletas")
     bruto = {
         "itens": {"v1": ri["itens_v1"], "v2": ri["itens_v2"], "so_v1": len(ri["so_v1"]), "so_v2": len(ri["so_v2"]),
                   "campos": {k: {"iguais": c["iguais"], "diferentes": c["diferentes"]}
@@ -282,13 +296,32 @@ def comparar(serve_db: Path, downloads: Path, vulns: dict, exploradas: dict, fon
         "kev": {rel: {"total": c["total"], "pct": c["pct"], "pct_com_explicadas": c["pct_com_explicadas"]}
                 for rel, c in rk.items() if c["total"]},
     }
-    resumo = {"v1_coleta": v1c.get("id"), "dia": dia, "feito_em": agora.isoformat(timespec="seconds"),
-              "comparavel": not motivos, "nao_comparavel": motivos, "diferencas": len(difs),
-              "explicadas": len(difs) - len(nao_exp), "nao_explicadas": len(nao_exp),
-              "por_fonte_v1": sum(1 for d in difs if (d["explicacao"] or "").startswith("v1 sem dado atual")),
-              "v1_fontes_fora": sorted(set(fora.values())),
-              "limpo": not motivos and not nao_exp}
-    return {"resumo": resumo, "entrada": entrada, "bruto": bruto, "diferencas": difs}
+    base = {"v1_coleta": v1c.get("id"), "dia": dia, "feito_em": agora.isoformat(timespec="seconds")}
+    return {"resumo": _resumir(difs, motivos, fora, base), "entrada": entrada, "bruto": bruto, "contexto": ctx,
+            "diferencas": difs}
+
+
+def reclassificar(est, pasta: Path, log=print) -> int:
+    """Aplica as explicações atuais (código e `convivencia_explicadas.json`) aos dias já gravados: um dia "sujo"
+    vira limpo quando a diferença é investigada e a causa entra na lista. Devolve quantos dias mudaram."""
+    est.executescript(ESQUEMA)
+    exp, mudou = _explicadas(), 0
+    for (dados,) in est.execute("SELECT dados FROM convivencia").fetchall():
+        r = json.loads(dados)
+        if "contexto" not in r:
+            continue
+        difs = classificar([{k: v for k, v in d.items() if k != "explicacao"} for d in r["diferencas"]],
+                           r["contexto"], exp)
+        s = r["resumo"]
+        novo = _resumir(difs, s["nao_comparavel"], r["contexto"].get("fora") or {},
+                        {k: s[k] for k in ("v1_coleta", "dia", "feito_em")})
+        if novo != s or difs != r["diferencas"]:
+            r["resumo"], r["diferencas"] = novo, difs
+            gravar(est, pasta, r)
+            mudou += 1
+            log(f"convivência: {s['v1_coleta']} reclassificada ({s['nao_explicadas']} -> {novo['nao_explicadas']} "
+                "não explicadas)")
+    return mudou
 
 
 def gravar(est, pasta: Path, r: dict) -> None:
@@ -320,10 +353,15 @@ def criterio(resumos: list[dict]) -> dict:
             continue  # dia não comparável não conta, mas também não quebra a sequência
         if not s["limpo"]:
             break
-        seguidos.append(s["dia"])
-    pt = any(0 < (date.fromisoformat(d) - _patch_tuesday(date.fromisoformat(d))).days <= 7 for d in seguidos)
-    dias = sorted(set(seguidos))
+        seguidos.append(s)
+    pt_dias = [s["dia"] for s in seguidos
+               if 0 < (date.fromisoformat(s["dia"]) - _patch_tuesday(date.fromisoformat(s["dia"]))).days <= 7]
+    # o Patch Tuesday só vale com a Microsoft da v1 em dia nesse dia (senão o Windows não foi validado)
+    pt = any("kev:windows" not in s.get("nao_validado", []) for s in seguidos if s["dia"] in pt_dias)
+    dias = sorted({s["dia"] for s in seguidos})
+    nao_validado = sorted({a for s in seguidos for a in s.get("nao_validado", [])})
     return {"dias_limpos_seguidos": len(dias), "dias": dias, "inclui_patch_tuesday": pt,
+            "patch_tuesday_sem_microsoft_na_v1": bool(pt_dias) and not pt, "nao_validado": nao_validado,
             "fechado": len(dias) >= DIAS_CRITERIO and pt}
 
 
@@ -346,6 +384,8 @@ def nova_coleta_v1(est, pasta_v1: Path) -> str | None:
 def executar(est, serve_db: Path, downloads: Path, pasta: Path, pasta_v1: Path, fontes: list[dict], log=print,
              lista_ubuntu: set[str] | None = None):
     """Depois da coleta "convivencia" da v2: compara com a coleta da v1 já baixada e grava o resultado."""
+    r = est.execute("SELECT max(inicio) FROM coleta WHERE motivo='convivencia' AND fim IS NOT NULL").fetchone()
+    v2_inicio = datetime.fromisoformat(r[0]) if r and r[0] else None
     from . import rede
     vulns = json.loads((pasta_v1 / "vulns.json").read_bytes())
     v1_id = (vulns.get("coleta") or {}).get("id")
@@ -356,7 +396,7 @@ def executar(est, serve_db: Path, downloads: Path, pasta: Path, pasta_v1: Path, 
         return None
     r = comparar(serve_db, downloads, vulns, exploradas, fontes,
                  epss_outro=lambda dias, cves: {d: epss_do_dia(d, cves, pasta_v1) for d in dias},
-                 lista_ubuntu=lista_ubuntu)
+                 lista_ubuntu=lista_ubuntu, v2_inicio=v2_inicio)
     gravar(est, pasta, r)
     s = r["resumo"]
     log(f"convivência: v1 {v1_id}, comparável={s['comparavel']}, diferenças {s['diferencas']} "
