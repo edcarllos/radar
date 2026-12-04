@@ -143,3 +143,14 @@ def test_fontes_lentas_ficam_fora_do_pedido(tmp_path):
     assert chamadas == []
     c.coletar("agenda")
     assert chamadas == ["usn"]
+
+
+def test_copia_do_estado_para_backup(tmp_path):
+    import sqlite3
+    c = coletor.Coletor(tmp_path, {"nvd": fonte_nvd([registro("CVE-2024-0001")])})
+    c.coletar("inicial")
+    copia = tmp_path / "backup" / "state.db"
+    assert copia.exists() and not copia.with_suffix(".tmp").exists()
+    con = sqlite3.connect(copia)
+    assert con.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+    assert con.execute("SELECT count(*) FROM coleta WHERE fim IS NOT NULL").fetchone()[0] == 1

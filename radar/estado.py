@@ -1,6 +1,7 @@
 """state.db: o que não dá para recriar a partir das fontes (coletas, eventos, histórico). Entra no backup."""
 
 import json
+import os
 from pathlib import Path
 
 from . import banco
@@ -48,6 +49,15 @@ def abrir(caminho: Path):
     con = banco.abrir(caminho)
     con.executescript(ESQUEMA)
     return con
+
+
+def copiar(con, destino: Path) -> None:
+    """Cópia consistente (VACUUM INTO) para o backup do servidor; troca atômica, nunca fica pela metade."""
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    tmp = destino.with_suffix(".tmp")
+    tmp.unlink(missing_ok=True)
+    con.execute("VACUUM INTO ?", (str(tmp),))
+    os.replace(tmp, destino)
 
 
 def iniciar_coleta(con, inicio: str, motivo: str) -> int:

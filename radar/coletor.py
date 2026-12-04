@@ -95,6 +95,7 @@ class Coletor:
         self.serve = base / "serve"
         self.ctl = base / "ctl"
         self.downloads = base / "downloads"
+        self.backup = base / "backup" / "state.db"  # cópia consistente para o restic do servidor
         for p in (self.fontes_db.parent, self.estado_db.parent, self.serve, self.ctl, self.downloads, base / "tmp"):
             p.mkdir(parents=True, exist_ok=True)
         self.fontes = fontes if fontes is not None else FONTES
@@ -216,6 +217,10 @@ class Coletor:
                   "publicada": bool(publicada), "segundos": round((fim - inicio).total_seconds())}
         self.painel.atualizar(coletando=None, ultima_coleta=ultima, fontes=estado.fontes(est),
                               proxima=_iso(fim + INTERVALO))
+        try:
+            estado.copiar(est, self.backup)
+        except Exception as e:  # noqa: BLE001 - backup não derruba a coleta
+            log(f"cópia do state.db falhou: {e}")
         est.close()
         log(f"coleta {coleta} terminou em {ultima['segundos']} s")
         return {"coleta": coleta, "publicada": publicada, "fontes": resultado}
