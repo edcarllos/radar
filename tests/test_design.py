@@ -176,6 +176,6 @@ def test_selo_da_assinatura_do_cais():
     tpl = env.from_string('{% from "_macros.html" import selo_assinatura %}{{ selo_assinatura(a, t) }}')
     pt = Textos("pt")
     assert "tom-ok" in tpl.render(a="ok", t=pt) and "tom-critico" in tpl.render(a="falha", t=pt)
-    assert tpl.render(a="sem-texto", t=pt) == '<span class="selo tom-info">arquivo sem o texto</span>'
+    assert tpl.render(a="sem-texto", t=pt) == '<span class="selo">arquivo sem o texto</span>'
     assert "file has no text" in tpl.render(a="sem-texto", t=Textos("en"))
     assert tpl.render(a="n/a", t=pt).strip() == "" and tpl.render(a="sem-gpg", t=pt).strip() == ""
