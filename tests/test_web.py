@@ -219,3 +219,39 @@ def test_itens_alertas_e_fontes(app):
     # fontes: as que rodaram estão em dia, as que nunca rodaram aparecem sem coleta
     f = chamar(app, "/pt/fontes")[2].decode()
     assert "Em dia" in f and "Sem coleta ainda" in f and "CC0 1.0" in f
+
+
+def _refresh(app, origem="http://radar.test", **cab):
+    return chamar(app, "/api/v1/refresh", metodo="POST", host="radar.test", origin=origem,
+                  x_radar_atualizar="1", **cab)
+
+
+def test_atualizar_agora(app, tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "PEDIDOS", tmp_path / "pedidos")
+    assert chamar(app, "/api/v1/refresh")[0] == 405
+    # sem o cabeçalho próprio, de outra origem ou de outro site: 403
+    assert chamar(app, "/api/v1/refresh", metodo="POST", host="radar.test", origin="http://radar.test")[0] == 403
+    assert _refresh(app, origem="https://mal.example")[0] == 403
+    assert _refresh(app, sec_fetch_site="cross-site")[0] == 403
+    # a coleta inicial do fixture acabou agora: dentro da janela de 30 min
+    s, cab, corpo = _refresh(app)
+    assert s == 429 and int(cab["retry-after"]) > 1700 and json.loads(corpo)["resultado"] == "aguarde"
+    assert not (tmp_path / "pedidos" / "atualizar.pedido").exists()
+
+
+def test_atualizar_agora_um_pedido_so(app, tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    monkeypatch.setattr(config, "PEDIDOS", tmp_path / "pedidos")
+    monkeypatch.setattr(webapp.App, "estado_coletor", staticmethod(lambda: {"ultima_coleta": {
+        "fim": "2026-01-01T00:00:00Z"}}))
+    with ThreadPoolExecutor(32) as ex:
+        res = list(ex.map(lambda _: _refresh(app), range(100)))
+    corpos = [json.loads(r[2])["resultado"] for r in res]
+    assert corpos.count("pedido_aceito") == 1
+    assert all(r[0] == 202 for r in res) and set(corpos) == {"pedido_aceito", "em_andamento"}
+    assert (tmp_path / "pedidos" / "atualizar.pedido").exists()
+    # o coletor consome o pedido: dentro da janela, o próximo recebe 429
+    (tmp_path / "pedidos" / "atualizar.pedido").unlink()
+    assert _refresh(app)[0] == 429
+    e = json.loads(chamar(app, "/api/v1/estado")[2])["atualizar"]
+    assert e["espera_s"] > 1700 and not e["na_fila"]

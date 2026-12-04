@@ -35,7 +35,7 @@ from urllib.parse import parse_qsl, quote, urlencode
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from .. import config, cve, distros
-from . import consultas, textos
+from . import atualizar, consultas, textos
 
 AQUI = Path(__file__).parent
 ESTATICOS = AQUI / "static"
@@ -511,6 +511,15 @@ class App:
         metodo = environ.get("REQUEST_METHOD", "GET")
         caminho = environ.get("PATH_INFO", "/") or "/"
         qs = environ.get("QUERY_STRING", "")
+        if caminho == "/api/v1/refresh":
+            if metodo != "POST":
+                return Resposta("405 Method Not Allowed", b"", cabecalhos=[("Allow", "POST")])
+            if not atualizar.mesma_origem(environ, config.SITE):
+                return _json({"erro": "origem"}, "403 Forbidden", cache="no-store")
+            status, corpo, cab = atualizar.pedir(config.PEDIDOS, self.estado_coletor)
+            r = _json(corpo, status, cache="no-store")
+            r.cabecalhos += cab
+            return r
         if metodo not in ("GET", "HEAD"):
             return Resposta("405 Method Not Allowed", b"", cabecalhos=[("Allow", "GET, HEAD")])
         if caminho.startswith("/static/"):
@@ -591,7 +600,7 @@ class App:
                                p=p, fontes_alerta=FONTES_ALERTA)
         if resto == "/fontes":
             return self.pagina("fontes.html", lingua, caminho, cache="public, max-age=60, s-maxage=60",
-                               fontes=saude_fontes(self.estado()))
+                               fontes=saude_fontes(est := self.estado()), coletor=est)
         if resto == "/sobre":
             return self.pagina("sobre.html", lingua, caminho)
         return self.erro(environ, "404 Not Found", "erro.nao_encontrado")
@@ -624,12 +633,17 @@ class App:
         except ValueError:
             return {}
 
+    @staticmethod
+    def estado_coletor() -> dict:
+        try:
+            return json.loads((config.CTL / "estado.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+
     def estado(self) -> dict:
         self.db.conexao()  # reabre se uma geração nova foi publicada
-        try:
-            d = json.loads((config.CTL / "estado.json").read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            d = {}
+        d = self.estado_coletor()
+        d["atualizar"] = atualizar.situacao(config.PEDIDOS, d)
         d["publicado"] = {"coleta": self.db.meta.get("coleta"), "gerado_em": self.db.meta.get("gerado_em")}
         d["agora"] = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
         return d

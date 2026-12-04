@@ -7,12 +7,14 @@ DADOS = Path(os.environ.get("RADAR_DADOS", "/data"))
 FONTES_DB = Path(os.environ.get("RADAR_FONTES_DB", DADOS / "src" / "sources.db"))
 SERVE = DADOS / "serve"              # gen-N/serve.db e o link "atual"
 ESTADO_DB = DADOS / "state" / "state.db"
-CTL = DADOS / "ctl"                  # pedido de atualização, pulso do coletor, trava
+CTL = DADOS / "ctl"                  # pulso do coletor, trava
+PEDIDOS = DADOS / "pedidos"          # pedido de "Atualizar agora": a única pasta em que a API escreve
 DOWNLOADS = DADOS / "downloads"
 MEDICOES = DADOS / "medicoes.jsonl"
 SEGREDOS = Path(os.environ.get("RADAR_SEGREDOS", "/run/secrets"))
 AGENTE = "radar/2 (+https://github.com/edcarllos/radar)"
 BUILD = os.environ.get("RADAR_BUILD", "dev")
+SITE = os.environ.get("RADAR_SITE", "https://radar.esantos.info").rstrip("/")  # links absolutos (feeds, NOTICE)
 
 
 def segredo(nome: str) -> str | None:

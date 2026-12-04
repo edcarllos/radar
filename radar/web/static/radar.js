@@ -20,3 +20,41 @@
     aplicar(m);
   });
 })();
+
+// "Atualizar agora": pedido global, o mesmo para todos. Sem JavaScript o botão não aparece.
+(function () {
+  var caixa = document.querySelector("[data-atualizar]");
+  if (!caixa) return;
+  var botao = caixa.querySelector("button");
+  var aviso = caixa.querySelector("[data-aviso]");
+  var t = caixa.dataset;
+  function hora(iso) {
+    var d = new Date(iso);
+    return isNaN(d) ? "" : d.toLocaleTimeString(document.documentElement.lang, { hour: "2-digit", minute: "2-digit" });
+  }
+  function dizer(msg) { aviso.textContent = msg; }
+  function acompanhar() {
+    fetch("/api/v1/estado", { credentials: "omit", cache: "no-store" }).then(function (r) { return r.json(); })
+      .then(function (d) {
+        var a = d.atualizar || {};
+        if (a.coletando || a.na_fila) { dizer(t.coletando); setTimeout(acompanhar, 15000); return; }
+        dizer(t.pronto);
+        var link = document.createElement("a");
+        link.href = location.pathname + location.search;
+        link.textContent = " " + t.recarregar;
+        aviso.appendChild(link);
+      }).catch(function () { dizer(t.erro); });
+  }
+  botao.addEventListener("click", function () {
+    botao.disabled = true;
+    fetch("/api/v1/refresh", { method: "POST", credentials: "omit", headers: { "X-Radar-Atualizar": "1" } })
+      .then(function (r) { return r.json().then(function (d) { return [r.status, d]; }); })
+      .then(function (x) {
+        var d = x[1];
+        if (x[0] === 202) { dizer(d.resultado === "pedido_aceito" ? t.aceito : t.coletando); setTimeout(acompanhar, 15000); }
+        else if (x[0] === 429) { dizer(t.aguarde.replace("{hora}", hora(d.proximo_possivel))); botao.disabled = false; }
+        else { dizer(t.erro); botao.disabled = false; }
+      }).catch(function () { dizer(t.erro); botao.disabled = false; });
+  });
+  caixa.hidden = false;
+})();

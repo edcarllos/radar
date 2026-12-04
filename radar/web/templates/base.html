@@ -34,6 +34,10 @@
   </form>
 </header>
 <p class="aviso-beta faixa">{{ t('beta') }}</p>
+<div class="atualizar faixa" data-atualizar hidden data-aceito="{{ t('atualizar.aceito') }}" data-coletando="{{ t('atualizar.coletando') }}" data-aguarde="{{ t('atualizar.aguarde') }}" data-pronto="{{ t('atualizar.pronto') }}" data-recarregar="{{ t('atualizar.recarregar') }}" data-erro="{{ t('atualizar.erro') }}">
+  <button type="button">{{ t('atualizar.botao') }}</button>
+  <span data-aviso role="status" aria-live="polite">{% if meta.gerado_em %}{{ t('atualizar.ultima', quando=meta.gerado_em|data(lingua) ~ ' ' ~ meta.gerado_em[11:16] ~ ' UTC') }}{% endif %}</span>
+</div>
 <main id="conteudo" class="faixa">
 {% block conteudo %}{% endblock %}
 </main>

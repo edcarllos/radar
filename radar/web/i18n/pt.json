@@ -243,5 +243,17 @@
   "cve.contexto": "Contexto",
   "cve.itens": "Itens curados com este CVE",
   "cve.itens_explica": "A decisão do item considera todos os CVEs dele e pode ser mais urgente que a deste CVE sozinho.",
-  "erro.item_nao_encontrado": "Item não encontrado."
+  "erro.item_nao_encontrado": "Item não encontrado.",
+  "atualizar.botao": "Atualizar agora",
+  "atualizar.ultima": "Dados de {quando}.",
+  "atualizar.aceito": "Pedido aceito. A coleta começa em até 30 segundos e leva alguns minutos.",
+  "atualizar.coletando": "Coleta em andamento. Esta página avisa quando terminar.",
+  "atualizar.aguarde": "Os dados foram atualizados há pouco. Novo pedido possível a partir das {hora}.",
+  "atualizar.pronto": "Coleta concluída.",
+  "atualizar.recarregar": "Recarregar a página",
+  "atualizar.erro": "Não foi possível pedir a atualização agora.",
+  "fontes.coletando": "Coleta em andamento.",
+  "fontes.ultima_coleta": "Última coleta concluída em {quando}.",
+  "fontes.proxima": "Próxima pela agenda às {quando}.",
+  "fontes.atualizar_possivel": "“Atualizar agora” possível a partir das {quando}."
 }

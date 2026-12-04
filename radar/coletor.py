@@ -1,7 +1,8 @@
 """Coletor contínuo: um processo só, que roda as fontes na agenda ou a pedido e publica uma geração nova.
 
 - Agenda: incremental a cada 2 h. Na primeira vez (sem nada publicado), coleta logo ao subir.
-- A pedido: o botão "Atualizar agora" do site cria `ctl/atualizar.pedido`; o coletor vê em até 30 s.
+- A pedido: o botão "Atualizar agora" do site cria `pedidos/atualizar.pedido`; o coletor vê em até 30 s e roda só as
+  fontes incrementais (sem as diárias e sem o Ubuntu por CVE).
 - Uma coleta por vez (flock em `ctl/coleta.trava`).
 - Pulso: `ctl/estado.json` é regravado a cada 30 s por uma thread, inclusive durante uma carga longa.
   O healthcheck do container (`python -m radar.coletor --saude`) falha se o pulso passar de 10 min.
@@ -60,6 +61,7 @@ FONTES = {  # em ordem: ubuntu_cve usa a curadoria, os avisos (dsa, usn) e a NVD
 }
 # Fontes pesadas (arquivos grandes, minutos de CPU): uma vez por dia, e nunca no "Atualizar agora".
 DIARIAS = {"debian", "ubuntu", "redhat", "msrc"}
+LENTAS = {"ubuntu_cve"}  # fora do "Atualizar agora": pode levar até 10 min
 INTERVALO_DIARIA = timedelta(hours=20)
 REPETIR_FALHA = timedelta(hours=4)
 
@@ -98,7 +100,9 @@ class Coletor:
         self.fontes = fontes if fontes is not None else FONTES
         self.diarias = DIARIAS & set(self.fontes)
         self.painel = Painel(self.ctl)
-        self.pedido = self.ctl / "atualizar.pedido"
+        self.pedidos = base / "pedidos"  # a única pasta em que a API escreve
+        self.pedidos.mkdir(exist_ok=True)
+        self.pedido = self.pedidos / "atualizar.pedido"
 
     # ---------- agenda ----------
     def ultima_inicio(self) -> datetime | None:
@@ -148,11 +152,12 @@ class Coletor:
 
     def _coletar(self, motivo: str) -> dict:
         inicio = _agora()
-        if motivo == "pedido":
-            self.pedido.unlink(missing_ok=True)
         est = estado.abrir(self.estado_db)
         coleta = estado.iniciar_coleta(est, _iso(inicio), motivo)
+        # o painel diz "coletando" antes de o pedido sumir: o site nunca vê "parado e sem pedido" no meio
         self.painel.atualizar(coletando={"id": coleta, "inicio": _iso(inicio), "motivo": motivo, "fonte": None})
+        if motivo == "pedido":
+            self.pedido.unlink(missing_ok=True)
         log(f"coleta {coleta} ({motivo}) começou")
         src = banco.abrir(self.fontes_db)
         banco.preparar(src)
@@ -160,6 +165,8 @@ class Coletor:
         tempos = {f["nome"]: f for f in estado.fontes(est)}
         for nome, fn in self.fontes.items():
             if nome in self.diarias and not self._diaria_vence(motivo, tempos.get(nome), inicio):
+                continue
+            if motivo == "pedido" and nome in LENTAS:
                 continue
             self.painel.atualizar(coletando={"id": coleta, "inicio": _iso(inicio), "motivo": motivo, "fonte": nome})
             t0 = time.monotonic()

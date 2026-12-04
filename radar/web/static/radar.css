@@ -151,3 +151,5 @@ button[type="submit"] { padding: 8px 16px; border: 0; border-radius: 8px; backgr
 .abas a[aria-current="page"] { font-weight: 700; text-decoration: none; }
 .lista-ids { display: flex; flex-wrap: wrap; gap: 6px 14px; list-style: none; padding: 0; }
 .prazo { white-space: nowrap; }
+.atualizar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; font-size: .9rem; color: var(--sutil); margin-top: 6px; }
+.atualizar[hidden] { display: none; }
