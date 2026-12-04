@@ -18,3 +18,26 @@ jobs:
       - run: pip install --require-hashes -r requirements-dev.txt
       - run: ruff check .
       - run: pytest -q
+
+  navegador:
+    # Chrome do próprio runner: axe-core (WCAG 2.2 AA) nos dois temas, sem terceiros, sem cookie, sem erro de CSP
+    runs-on: ubuntu-24.04
+    env:
+      AXE_VERSAO: "4.10.2"
+      AXE_SHA256: b511cd9dec01c76f4b2ad1723b66b6db37d4c2eb4ed199076e1829d9ee7b75e3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - run: pip install --require-hashes -r requirements-dev.txt -r requirements-navegador.txt
+      - name: axe-core conferido pelo sha256
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/axe.min.js" "https://cdn.jsdelivr.net/npm/axe-core@${AXE_VERSAO}/axe.min.js"
+          echo "${AXE_SHA256}  $RUNNER_TEMP/axe.min.js" | sha256sum -c -
+      - run: pytest -q tests/test_navegador.py
+        env:
+          RADAR_NAVEGADOR: "1"
+          RADAR_AXE: ${{ runner.temp }}/axe.min.js

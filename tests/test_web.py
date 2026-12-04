@@ -22,8 +22,8 @@ def chamar(a, caminho, qs="", metodo="GET", **cab):
     return int(out["status"].split()[0]), {k.lower(): v for k, v in out["cab"]}, corpo
 
 
-@pytest.fixture
-def app(tmp_path, monkeypatch):
+def preparar_dados(tmp_path):
+    """Coleta e publica um conjunto pequeno de dados em `tmp_path` (também usado pelo teste no navegador)."""
     regs = [registro(f"CVE-2024-{i:04d}", mod=f"2026-01-{1 + i % 28:02d}T00:00:00.000") for i in range(1, 121)]
     regs[0]["cve"]["descriptions"][0]["value"] = "Remote code execution in openssl"
     def fonte_debian(con, _d):
@@ -66,8 +66,14 @@ def app(tmp_path, monkeypatch):
                                    "debian": fonte_debian, "curadoria": fonte_curadoria,
                                    "nacionais": fonte_nacionais})
     c.coletar("inicial")
+
+
+@pytest.fixture
+def app(tmp_path, monkeypatch):
+    preparar_dados(tmp_path)
     monkeypatch.setattr(config, "SERVE", tmp_path / "serve")
     monkeypatch.setattr(config, "CTL", tmp_path / "ctl")
+    monkeypatch.setattr(config, "PEDIDOS", tmp_path / "pedidos")
     return webapp.App()
 
 
