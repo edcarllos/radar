@@ -342,7 +342,7 @@ main { padding-bottom: var(--e-6); }
 .cabeca .selos { margin-bottom: var(--e-3); }
 .cabeca-desc { color: var(--c-texto-2); max-width: 75ch; }
 /* linha de texto confortável: até uns 75 caracteres (eram 157 a 165 a 1280 px) */
-p.sutil, .descricao, .linha-resumo, .cartao-desc, .exploradas-recorte { max-width: 75ch; }
+p.sutil, .descricao, .linha-resumo, .cartao-desc, .exploradas-recorte, .fontes-coletor { max-width: 75ch; }
 /* alvo de 24 px ou mais para links fora de texto corrido; o espaçamento vertical de um link inline não muda o layout */
 .trilha a, .tabela td a, .lista-meses a, main p > a:not([class]), .texto li > a:not([class]) { padding-block: 3px; }
 .texto { max-width: 70ch; }

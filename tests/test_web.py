@@ -409,7 +409,7 @@ def test_fontes_rotula_o_horario_do_coletor(app, monkeypatch):
     def paragrafo(est):
         monkeypatch.setattr(App, "estado_coletor", staticmethod(lambda: dict(est)))
         m = chamar(app, "/pt/fontes")[2].decode().split("<main", 1)[1]
-        return re.sub(r"\s+", " ", re.sub("<[^>]+>", "", re.search(r"</header>\s*(<p>.*?</p>)", m, re.S).group(1)))
+        return re.sub(r"\s+", " ", re.sub("<[^>]+>", "", re.search(r"</header>\s*(<p class=\"fontes-coletor\">.*?</p>)", m, re.S).group(1)))
 
     com = paragrafo({"ultima_coleta": {"fim": "2026-12-04T02:07:00Z"}, "proxima": "2026-12-04T03:59:00Z"})
     assert "03/12/2026 23:07 (horário de Brasília). Próxima pela agenda às 00:59." in com

@@ -6,7 +6,7 @@
   <p class="cabeca-desc">{{ t('fontes.desc') }}</p>
 </header>
 {% if coletor %}
-<p>{% if coletor.coletando %}{{ t('fontes.coletando') }}{% elif coletor.ultima_coleta %}{{ t('fontes.ultima_coleta', quando=coletor.ultima_coleta.fim|data_hora(lingua) ~ ' (' ~ t('hora.brasilia') ~ ')') }}{% endif %}
+<p class="fontes-coletor">{% if coletor.coletando %}{{ t('fontes.coletando') }}{% elif coletor.ultima_coleta %}{{ t('fontes.ultima_coleta', quando=coletor.ultima_coleta.fim|data_hora(lingua) ~ ' (' ~ t('hora.brasilia') ~ ')') }}{% endif %}
   {% if coletor.proxima %} {{ t('fontes.proxima', quando=coletor.proxima|hora) }}{% endif %}
   {#- Sem a frase da última coleta (coletando, ou nenhuma ainda), o rótulo do fuso vai na última hora do parágrafo. #}
   {% set fuso = '' if (not coletor.coletando and coletor.ultima_coleta) else ' (' ~ t('hora.brasilia') ~ ')' %}
