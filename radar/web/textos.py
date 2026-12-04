@@ -1,6 +1,8 @@
 """Textos da interface por língua (i18n/<lingua>.json) e filtros de formatação para os templates."""
 
 import json
+import math
+from datetime import UTC, date, datetime, timedelta
 from functools import cache
 from pathlib import Path
 
@@ -51,11 +53,38 @@ def topo(v, lingua: str = "pt") -> str:
 
 
 def pct(v, lingua: str = "pt") -> str:
+    """Porcentagem curta. Acima de 99% mostra centésimos truncados, para 0,9999 não virar "100%"."""
     if v is None:
         return "–"
     x = float(v) * 100
-    s = f"{x:.1f}" if x < 10 else f"{x:.0f}"
+    if x < 10:
+        s = f"{x:.1f}"
+    elif x < 99 or x >= 100:
+        s = f"{x:.0f}"
+    else:
+        s = f"{math.floor(x * 100) / 100:.2f}".rstrip("0").rstrip(".")
     return (s.replace(".", ",") if lingua == "pt" else s) + "%"
+
+
+def dias_desde(v: str | None, hoje: str) -> int | None:
+    """Dias de v (AAAA-MM-DD) até hoje: positivo quando v já passou, 0 no próprio dia, negativo no futuro.
+    None quando alguma das datas não se lê, para o prazo não virar "vence hoje" por engano."""
+    try:
+        return (date.fromisoformat(str(hoje)[:10]) - date.fromisoformat(str(v)[:10])).days
+    except (TypeError, ValueError):
+        return None
+
+
+def hoje_brasilia(gerado_em: str | None) -> str:
+    """Data dos dados (AAAA-MM-DD) no horário de Brasília, que é o calendário de quem lê o prazo.
+    gerado_em vem em UTC; o Brasil não tem horário de verão desde 2019, então UTC−3 fixo basta (sem tzdata)."""
+    try:
+        t = datetime.fromisoformat(str(gerado_em))
+    except ValueError:
+        t = datetime.now(UTC)
+    if t.tzinfo is None:
+        t = t.replace(tzinfo=UTC)
+    return (t.astimezone(UTC) - timedelta(hours=3)).date().isoformat()
 
 
 def milhar(v, lingua: str = "pt") -> str:
@@ -63,4 +92,4 @@ def milhar(v, lingua: str = "pt") -> str:
     return s.replace(",", ".") if lingua == "pt" else s
 
 
-FILTROS = {"data": data, "numero": numero, "pct": pct, "topo": topo, "milhar": milhar}
+FILTROS = {"data": data, "numero": numero, "pct": pct, "topo": topo, "milhar": milhar, "dias_desde": dias_desde}

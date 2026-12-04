@@ -1,13 +1,16 @@
 {% extends "base.html" %}
+{% from "_macros.html" import paginacao %}
 {% block titulo %}{{ t('exploradas.titulo') }} · {{ t('site.nome') }}{% endblock %}
 {% block conteudo %}
-<h1>{{ t('exploradas.titulo') }}</h1>
-<p class="sutil">{{ t('exploradas.desc', n=d.total|milhar(lingua)) }}</p>
+<header class="cabeca">
+  <h1>{{ t('exploradas.titulo') }}</h1>
+  <p class="cabeca-desc">{{ t('exploradas.desc', n=d.total|milhar(lingua)) }}</p>
+</header>
 <nav class="abas" aria-label="{{ t('filtro.distro') }}">
   <a href="/{{ lingua }}/exploradas"{% if not p.familia %} aria-current="page"{% endif %}>{{ t('filtro.qualquer') }}</a>
   {% for f in familias %}<a href="/{{ lingua }}/exploradas?familia={{ f }}"{% if p.familia == f %} aria-current="page"{% endif %}>{{ t('familia.' ~ f) }}</a>{% endfor %}
 </nav>
-<div class="rolagem">
+<div class="rolagem-alta" tabindex="0" role="region" aria-label="{{ t('exploradas.titulo') }}">
 <table class="tabela compacta exploradas">
   <caption class="visualmente-oculto">{{ t('exploradas.titulo') }}</caption>
   <thead><tr><th scope="col">{{ t('col.cve') }}</th><th scope="col">{{ t('col.kev') }}</th>{% for rel, rotulo in d.rels %}<th scope="col" title="{{ rotulo }}">{{ rel }}</th>{% endfor %}</tr></thead>
@@ -24,10 +27,10 @@
   </tbody>
 </table>
 </div>
-<nav class="paginacao" aria-label="{{ t('exploradas.paginas') }}">
-  {% if pg > 1 %}<a href="/{{ lingua }}/exploradas?{% if p.familia %}familia={{ p.familia }}&amp;{% endif %}{% if pg > 2 %}pagina={{ pg - 1 }}{% endif %}">← {{ t('exploradas.anterior') }}</a>{% endif %}
-  <span>{{ t('exploradas.pagina', pg=pg, total=d.paginas) }}</span>
-  {% if pg < d.paginas %}<a href="/{{ lingua }}/exploradas?{% if p.familia %}familia={{ p.familia }}&amp;{% endif %}pagina={{ pg + 1 }}">{{ t('lista.proxima') }} →</a>{% endif %}
-</nav>
+{% set base = '/' ~ lingua ~ '/exploradas?' ~ ('familia=' ~ p.familia ~ '&' if p.familia else '') %}
+{{ paginacao(t, t('exploradas.paginas'),
+     anterior=(base ~ ('pagina=' ~ (pg - 1) if pg > 2 else ''))|trim('?&') if pg > 1 else none,
+     proxima=base ~ 'pagina=' ~ (pg + 1) if pg < d.paginas else none,
+     info=t('exploradas.pagina', pg=pg, total=d.paginas)) }}
 <p class="sutil">{{ t('exploradas.legenda') }} <a href="/downloads/kev-distros.csv">kev-distros.csv</a></p>
 {% endblock %}

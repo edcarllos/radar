@@ -1,5 +1,6 @@
 import io
 import json
+import re
 from datetime import date
 
 import pytest
@@ -367,3 +368,19 @@ def test_rota_status(app):
     s, cab, corpo = chamar(app, "/api/v1/status")
     assert s == 200 and "no-store" in cab["cache-control"]
     assert set(json.loads(corpo)) == {"ok", "avisos"}
+
+
+def test_nenhuma_chave_de_texto_crua_nas_paginas(app):
+    """Chave sem texto vira o próprio nome (ex.: "prazo.vencido_n"). Varre as páginas do fixture, que incluem
+    a faixa de fontes com problema, nas duas línguas, procurando qualquer chave conhecida no HTML."""
+    import json
+    from pathlib import Path
+    chaves = json.loads((Path(__file__).parent.parent / "radar" / "web" / "i18n" / "pt.json").read_text("utf-8"))
+    prefixos = sorted({k.split(".")[0] for k in chaves})
+    padrao = re.compile(r">[^<]*\b(?:" + "|".join(prefixos) + r")\.[a-z_]+[^<]*<")
+    for lingua in ("pt", "en"):
+        for caminho in ("/", "/cves", "/cves?kev=1", "/cve/CVE-2024-0001", "/itens", "/item/openssl-2026-01",
+                        "/alertas", "/fontes", "/exploradas", "/relatorio", "/sobre", "/nao-existe"):
+            caminho, _, qs = caminho.partition("?")
+            html = chamar(app, f"/{lingua}{caminho}", qs)[2].decode()
+            assert padrao.findall(html.split("<main", 1)[1]) == [], (lingua, caminho)

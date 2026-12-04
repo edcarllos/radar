@@ -21,7 +21,7 @@
   });
 })();
 
-// "Atualizar agora": pedido global, o mesmo para todos. Sem JavaScript o botão não aparece.
+// "Atualizar agora": pedido global, o mesmo para todos. Sem JavaScript o botão não aparece (a data dos dados, sim).
 (function () {
   var caixa = document.querySelector("[data-atualizar]");
   if (!caixa) return;
@@ -56,5 +56,17 @@
         else { dizer(t.erro); botao.disabled = false; }
       }).catch(function () { dizer(t.erro); botao.disabled = false; });
   });
-  caixa.hidden = false;
+  botao.hidden = false;
+})();
+
+// O menu é um <details> e funciona sem JavaScript. Aqui só o acabamento: Esc ou clique fora o fecham.
+(function () {
+  var menu = document.querySelector("details.menu");
+  if (!menu) return;
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && menu.open) { menu.open = false; menu.querySelector("summary").focus(); }
+  });
+  document.addEventListener("click", function (e) {
+    if (menu.open && !menu.contains(e.target)) menu.open = false;
+  });
 })();

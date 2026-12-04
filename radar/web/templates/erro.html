@@ -1,7 +1,9 @@
 {% extends "base.html" %}
 {% block titulo %}{{ t('erro.titulo', codigo=codigo) }} · {{ t('site.nome') }}{% endblock %}
 {% block conteudo %}
-<h1>{{ t('erro.titulo', codigo=codigo) }}</h1>
-<p>{{ t(chave) }}{% if detalhe %} <code>{{ detalhe }}</code>{% endif %}</p>
-<p><a href="/{{ lingua }}/">{{ t('erro.voltar') }}</a></p>
+<header class="cabeca">
+  <h1>{{ t('erro.titulo', codigo=codigo) }}</h1>
+  <p class="cabeca-desc">{{ t(chave) }}{% if detalhe %} <code>{{ detalhe }}</code>{% endif %}</p>
+</header>
+<p class="acoes"><a class="botao botao-primario" href="/{{ lingua }}/">{{ t('erro.voltar') }}</a> <a class="botao botao-secundario" href="/{{ lingua }}/cves">{{ t('lista.titulo') }}</a></p>
 {% endblock %}

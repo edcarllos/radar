@@ -1,14 +1,16 @@
 {% extends "base.html" %}
 {% block titulo %}{{ t('fontes.titulo') }} · {{ t('site.nome') }}{% endblock %}
 {% block conteudo %}
-<h1>{{ t('fontes.titulo') }}</h1>
-<p class="sutil">{{ t('fontes.desc') }}</p>
+<header class="cabeca">
+  <h1>{{ t('fontes.titulo') }}</h1>
+  <p class="cabeca-desc">{{ t('fontes.desc') }}</p>
+</header>
 {% if coletor %}
 <p>{% if coletor.coletando %}{{ t('fontes.coletando') }}{% elif coletor.ultima_coleta %}{{ t('fontes.ultima_coleta', quando=coletor.ultima_coleta.fim|data(lingua) ~ ' ' ~ (coletor.ultima_coleta.fim or '')[11:16] ~ ' UTC') }}{% endif %}
   {% if coletor.proxima %}{{ t('fontes.proxima', quando=(coletor.proxima or '')[11:16] ~ ' UTC') }}{% endif %}
   {{ t('fontes.atualizar_possivel', quando=coletor.atualizar.proximo_possivel[11:16] ~ ' UTC') }}</p>
 {% endif %}
-<div class="rolagem">
+<div class="rolagem" tabindex="0" role="region" aria-label="{{ t('fontes.titulo') }}">
 <table class="tabela">
   <caption class="visualmente-oculto">{{ t('fontes.titulo') }}</caption>
   <thead><tr><th scope="col">{{ t('fontes.fonte') }}</th><th scope="col">{{ t('col.situacao') }}</th><th scope="col">{{ t('fontes.ultimo_ok') }}</th><th scope="col">{{ t('fontes.licenca') }}</th></tr></thead>

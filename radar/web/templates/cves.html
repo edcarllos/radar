@@ -1,68 +1,88 @@
 {% extends "base.html" %}
-{% from "_macros.html" import decisao, kev as selo_kev, cvss %}
+{% from "_macros.html" import decisao, kev as selo_kev, cvss, paginacao %}
 {% block titulo %}{{ t('lista.titulo') }} · {{ t('site.nome') }}{% endblock %}
 {% block conteudo %}
-<h1>{{ t('lista.titulo') }}</h1>
+{% set ativos = [] %}
+{% for k, v in f.p.items() if k not in ('ordem', 'depois') %}
+  {% if k in ('kev', 'ransomware', 'rejeitados') %}{% set rotulo = t('filtro.' ~ k) %}
+  {% elif k == 'decisao' %}{% set rotulo = t('filtro.decisao') ~ ': ' ~ t('decisao.' ~ v) %}
+  {% elif k == 'distro' %}{% set rotulo = t('filtro.distro') ~ ': ' ~ versoes[v].rotulo %}
+  {% elif k == 'situacao' %}{% set rotulo = t('filtro.situacao') ~ ': ' ~ t('situacao.' ~ v) %}
+  {% elif k in ('desde', 'ate') %}{% set rotulo = t('filtro.' ~ k) ~ ': ' ~ v|data(lingua) %}
+  {% else %}{% set rotulo = t('filtro.' ~ k) ~ ': ' ~ v %}{% endif %}
+  {% set _ = ativos.append((rotulo, f.sem(k))) %}
+{% endfor %}
+<header class="cabeca">
+  <h1>{{ t('lista.titulo') }}</h1>
+</header>
 <div class="lista-layout">
-<form class="filtros cartao" method="get" action="/{{ lingua }}/cves" data-filtros>
-  <h2>{{ t('lista.filtros') }}</h2>
-  <label>{{ t('filtro.q') }}<input name="q" type="search" maxlength="200" value="{{ f.get('q') }}"></label>
-  <label>{{ t('filtro.ordem') }}
-    <select name="ordem">{% for o in ordens %}<option value="{{ o }}"{% if f.get('ordem') == o %} selected{% endif %}>{{ t('ordem.' ~ o) }}</option>{% endfor %}</select>
-  </label>
-  <fieldset><legend class="visualmente-oculto">KEV</legend>
-    <label class="caixa"><input type="checkbox" name="kev" value="1"{% if f.get('kev') %} checked{% endif %}> {{ t('filtro.kev') }}</label>
-    <label class="caixa"><input type="checkbox" name="ransomware" value="1"{% if f.get('ransomware') %} checked{% endif %}> {{ t('filtro.ransomware') }}</label>
-  </fieldset>
-  <label>{{ t('filtro.decisao') }}
-    <select name="decisao"><option value="">{{ t('filtro.qualquer') }}</option>
-    {% for d in decisoes %}<option value="{{ d }}"{% if f.get('decisao') == d %} selected{% endif %}>{{ t('decisao.' ~ d) }}</option>{% endfor %}</select>
-  </label>
-  <label>{{ t('filtro.distro') }}
-    <select name="distro"><option value="">{{ t('filtro.qualquer') }}</option>
-    {% for rel, v in versoes.items() %}<option value="{{ rel }}"{% if f.get('distro') == rel %} selected{% endif %}>{{ v.rotulo }}</option>{% endfor %}</select>
-  </label>
-  <label>{{ t('filtro.situacao') }}
-    <select name="situacao"><option value="">{{ t('filtro.qualquer') }}</option>
-    {% for s in situacoes %}<option value="{{ s }}"{% if f.get('situacao') == s %} selected{% endif %}>{{ t('situacao.' ~ s) }}</option>{% endfor %}</select>
-  </label>
-  <div class="par">
-    <label>{{ t('filtro.cvss') }}<input name="cvss" type="number" min="0" max="10" step="0.1" inputmode="decimal" value="{{ f.get('cvss') }}"></label>
-    <label>{{ t('filtro.epss') }}<input name="epss" type="number" min="0" max="1" step="0.01" inputmode="decimal" value="{{ f.get('epss') }}"></label>
-  </div>
-  <div class="par">
-    <label>{{ t('filtro.desde') }}<input name="desde" type="date" value="{{ f.get('desde') }}"></label>
-    <label>{{ t('filtro.ate') }}<input name="ate" type="date" value="{{ f.get('ate') }}"></label>
-  </div>
-  <label>{{ t('filtro.produto') }}<input name="produto" maxlength="161" placeholder="apache:http_server" value="{{ f.get('produto') }}"></label>
-  <label>{{ t('filtro.cwe') }}<input name="cwe" maxlength="9" placeholder="CWE-79" value="{{ f.get('cwe') }}"></label>
-  <label class="caixa"><input type="checkbox" name="rejeitados" value="1"{% if f.get('rejeitados') %} checked{% endif %}> {{ t('filtro.rejeitados') }}</label>
-  <div class="acoes"><button type="submit">{{ t('lista.aplicar') }}</button> <a href="/{{ lingua }}/cves">{{ t('lista.limpar') }}</a></div>
-</form>
+<details class="painel-filtros">
+  <summary>{{ t('lista.filtros') }}{% if ativos %} ({{ t('lista.filtros_ativos_1') if ativos|length == 1 else t('lista.filtros_ativos_n', n=ativos|length) }}){% endif %}</summary>
+  <form method="get" action="/{{ lingua }}/cves" data-filtros>
+    <h2 class="painel-titulo">{{ t('lista.filtros') }}</h2>
+    <label class="campo">{{ t('filtro.q') }}<input name="q" type="search" maxlength="200" value="{{ f.get('q') }}"></label>
+    <label class="campo">{{ t('filtro.ordem') }}
+      <select name="ordem">{% for o in ordens %}<option value="{{ o }}"{% if f.get('ordem') == o %} selected{% endif %}>{{ t('ordem.' ~ o) }}</option>{% endfor %}</select>
+    </label>
+    <fieldset><legend class="visualmente-oculto">KEV</legend>
+      <label class="caixa"><input type="checkbox" name="kev" value="1"{% if f.get('kev') %} checked{% endif %}> {{ t('filtro.kev') }}</label>
+      <label class="caixa"><input type="checkbox" name="ransomware" value="1"{% if f.get('ransomware') %} checked{% endif %}> {{ t('filtro.ransomware') }}</label>
+    </fieldset>
+    <label class="campo">{{ t('filtro.decisao') }}
+      <select name="decisao"><option value="">{{ t('filtro.qualquer') }}</option>
+      {% for d in decisoes %}<option value="{{ d }}"{% if f.get('decisao') == d %} selected{% endif %}>{{ t('decisao.' ~ d) }}</option>{% endfor %}</select>
+    </label>
+    <label class="campo">{{ t('filtro.distro') }}
+      <select name="distro"><option value="">{{ t('filtro.qualquer') }}</option>
+      {% for rel, v in versoes.items() %}<option value="{{ rel }}"{% if f.get('distro') == rel %} selected{% endif %}>{{ v.rotulo }}</option>{% endfor %}</select>
+    </label>
+    <label class="campo">{{ t('filtro.situacao') }}
+      <select name="situacao"><option value="">{{ t('filtro.qualquer') }}</option>
+      {% for s in situacoes %}<option value="{{ s }}"{% if f.get('situacao') == s %} selected{% endif %}>{{ t('situacao.' ~ s) }}</option>{% endfor %}</select>
+    </label>
+    <div class="par">
+      <label class="campo">{{ t('filtro.cvss') }}<input name="cvss" type="number" min="0" max="10" step="0.1" inputmode="decimal" value="{{ f.get('cvss') }}"></label>
+      <label class="campo">{{ t('filtro.epss') }}<input name="epss" type="number" min="0" max="1" step="0.01" inputmode="decimal" value="{{ f.get('epss') }}"></label>
+    </div>
+    <div class="par">
+      <label class="campo">{{ t('filtro.desde') }}<input name="desde" type="date" value="{{ f.get('desde') }}"></label>
+      <label class="campo">{{ t('filtro.ate') }}<input name="ate" type="date" value="{{ f.get('ate') }}"></label>
+    </div>
+    <label class="campo">{{ t('filtro.produto') }}<input name="produto" maxlength="161" placeholder="apache:http_server" value="{{ f.get('produto') }}"></label>
+    <label class="campo">{{ t('filtro.cwe') }}<input name="cwe" maxlength="9" placeholder="CWE-79" value="{{ f.get('cwe') }}"></label>
+    <label class="caixa"><input type="checkbox" name="rejeitados" value="1"{% if f.get('rejeitados') %} checked{% endif %}> {{ t('filtro.rejeitados') }}</label>
+    <div class="acoes"><button type="submit" class="botao botao-primario">{{ t('lista.aplicar') }}</button>{% if ativos %} <a class="botao botao-fantasma" href="/{{ lingua }}/cves">{{ t('lista.limpar') }}</a>{% endif %}</div>
+  </form>
+</details>
 
-<section class="resultados" aria-live="polite">
-  <p class="total">{% if r.total_mais %}{{ t('lista.total_mais', n=r.total|milhar(lingua)) }}{% else %}{{ t('lista.total', n=r.total|milhar(lingua)) }}{% endif %}</p>
+<section class="resultados" aria-labelledby="t-total">
+  <p class="total" id="t-total" aria-live="polite">{% if r.total_mais %}{{ t('lista.total_mais', n=r.total|milhar(lingua)) }}{% else %}{{ t('lista.total', n=r.total|milhar(lingua)) }}{% endif %}</p>
+  {% if ativos %}
+  <ul class="filtros-ativos" aria-label="{{ t('lista.filtros_aplicados') }}">
+    {% for rotulo, qs in ativos %}<li><a class="etiqueta" href="/{{ lingua }}/cves{% if qs %}?{{ qs }}{% endif %}" aria-label="{{ t('lista.remover', filtro=rotulo) }}">{{ rotulo }} <span class="etiqueta-x" aria-hidden="true">×</span></a></li>{% endfor %}
+  </ul>
+  {% endif %}
   {% if r.itens %}
-  <ol class="lista-cve grande">
+  <ol class="lista lista-soltas">
   {% for c in r.itens %}
-    <li>
-      <div class="linha-topo">
+    <li class="linha">
+      <div class="linha-meta">
         <a class="id" href="/{{ lingua }}/cve/{{ c.id }}">{{ c.id }}</a>
         {{ cvss(c.cvss, c.severidade, lingua) }}
         {{ decisao(c.decisao, t) }}
         {{ selo_kev(c, t) }}
-        {% if c.status == 'Rejected' %}<span class="selo">{{ t('status.Rejected') }}</span>{% endif %}
-        <span class="data">{{ c.publicado|data(lingua) }}</span>
+        {% if c.status == 'Rejected' %}<span class="selo tom-contorno">{{ t('status.Rejected') }}</span>{% endif %}
+        <span class="linha-data">{{ c.publicado|data(lingua) }}</span>
       </div>
-      <p class="resumo" lang="en">{{ c.descricao|truncate(320) }}</p>
-      <div class="metricas"><span>EPSS {{ c.epss|pct(lingua) }}</span>{% if c.kev_data %}<span>KEV {{ c.kev_data|data(lingua) }}</span>{% endif %}</div>
+      <p class="linha-resumo" lang="en">{{ c.descricao|truncate(320) }}</p>
+      <div class="linha-detalhe"><span>EPSS {{ c.epss|pct(lingua) }}</span>{% if c.kev_data %}<span>{{ t('lista.kev_desde', data=c.kev_data|data(lingua)) }}</span>{% endif %}</div>
     </li>
   {% endfor %}
   </ol>
-  <nav class="paginas" aria-label="páginas">
-    {% if f.get('depois') %}<a href="/{{ lingua }}/cves{% if f.sem() %}?{{ f.sem() }}{% endif %}">← {{ t('lista.primeira') }}</a>{% endif %}
-    {% if r.proxima %}<a rel="next" href="/{{ lingua }}/cves?{{ f.sem(depois=r.proxima) }}">{{ t('lista.proxima') }} →</a>{% endif %}
-  </nav>
+  {{ paginacao(t, t('lista.paginas'),
+       anterior=('/' ~ lingua ~ '/cves' ~ ('?' ~ f.sem() if f.sem() else '')) if f.get('depois') else none,
+       proxima=('/' ~ lingua ~ '/cves?' ~ f.sem(depois=r.proxima)) if r.proxima else none,
+       rotulo_anterior=t('lista.primeira')) }}
   {% else %}
   <p class="vazio">{{ t('lista.vazia') }}</p>
   {% endif %}

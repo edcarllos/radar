@@ -2,9 +2,11 @@
 {% block titulo %}{{ t('relatorio.titulo_mes', mes=r.mes) }} · {{ t('site.nome') }}{% endblock %}
 {% block conteudo %}
 <article class="relatorio">
-<p class="sutil nao-imprimir"><a href="/{{ lingua }}/relatorio">{{ t('relatorio.titulo') }}</a></p>
-<h1>{{ t('relatorio.titulo_mes', mes=r.mes) }}</h1>
-<p class="sutil">{% if r.parcial %}{{ t('relatorio.parcial_texto', data=r.gerado_em|data(lingua)) }}{% else %}{{ t('relatorio.fechado_texto', data=r.gerado_em|data(lingua)) }}{% endif %}</p>
+<header class="cabeca">
+  <p class="trilha nao-imprimir"><a href="/{{ lingua }}/relatorio">{{ t('relatorio.titulo') }}</a></p>
+  <h1>{{ t('relatorio.titulo_mes', mes=r.mes) }}</h1>
+  <p class="cabeca-desc">{% if r.parcial %}{{ t('relatorio.parcial_texto', data=r.gerado_em|data(lingua)) }}{% else %}{{ t('relatorio.fechado_texto', data=r.gerado_em|data(lingua)) }}{% endif %}</p>
+</header>
 
 <section class="cartao">
   <h2>{{ t('relatorio.resumo') }}</h2>
@@ -20,7 +22,7 @@
   <h2>{{ t('relatorio.indicadores') }}</h2>
   <p class="sutil">{{ t('relatorio.indicadores_desc') }}</p>
   {% if r.distros %}
-  <div class="rolagem">
+  <div class="rolagem" tabindex="0" role="region" aria-label="{{ t('relatorio.indicadores') }}">
   <table class="tabela compacta">
     <caption class="visualmente-oculto">{{ t('relatorio.indicadores') }}</caption>
     <thead><tr><th scope="col">{{ t('col.versao_so') }}</th><th scope="col">{{ t('relatorio.afetados') }}</th><th scope="col">{{ t('relatorio.corrigidos_hoje') }}</th><th scope="col">{{ t('relatorio.ate7') }}</th><th scope="col">{{ t('relatorio.ate30') }}</th><th scope="col">{{ t('relatorio.mediana') }}</th><th scope="col">{{ t('relatorio.sem_correcao') }}</th></tr></thead>
@@ -47,7 +49,7 @@
   <p class="sutil">{{ t('relatorio.ppsi') }} <a href="/{{ lingua }}/conformidade">{{ t('conformidade.titulo') }}</a>.</p>
 </section>
 
-<div class="grade-cve">
+<div class="grade-2">
 <section class="cartao">
   <h2>{{ t('relatorio.categorias') }}</h2>
   {% if r.kev.categorias %}<ul>{% for c, n in r.kev.categorias.items() %}<li>{{ c }}: {{ n }}</li>{% endfor %}</ul>{% else %}<p class="sutil">{{ t('lista.vazia') }}</p>{% endif %}
@@ -62,7 +64,7 @@
 <section class="cartao">
   <h2>{{ t('relatorio.kev_lista') }}</h2>
   {% if r.kev.lista %}
-  <div class="rolagem">
+  <div class="rolagem" tabindex="0" role="region" aria-label="{{ t('relatorio.kev_lista') }}">
   <table class="tabela compacta">
     <caption class="visualmente-oculto">{{ t('relatorio.kev_lista') }}</caption>
     <thead><tr><th scope="col">{{ t('col.data') }}</th><th scope="col">{{ t('col.cve') }}</th><th scope="col">{{ t('col.produto') }}</th></tr></thead>
@@ -75,7 +77,7 @@
 {% if r.alertas.lista %}
 <section class="cartao">
   <h2>{{ t('alertas.titulo') }}</h2>
-  <ul>{% for a in r.alertas.lista %}<li><span class="data">{{ a.data|data(lingua) }}</span> {{ a.fonte }}: <a href="{{ a.url }}" rel="noopener" lang="pt-BR">{{ a.titulo }}</a></li>{% endfor %}</ul>
+  <ul class="lista">{% for a in r.alertas.lista %}<li class="linha"><div class="linha-meta"><span class="selo">{{ a.fonte }}</span><span class="linha-data">{{ a.data|data(lingua) }}</span></div><a class="linha-titulo" href="{{ a.url }}" rel="noopener" lang="pt-BR">{{ a.titulo }}</a></li>{% endfor %}</ul>
 </section>
 {% endif %}
 

@@ -20,38 +20,47 @@
 <body>
 <a class="pular" href="#conteudo">{{ t('nav.pular') }}</a>
 <header class="topo">
-  <div class="faixa">
-    <a class="marca" href="/{{ lingua }}/"><span class="marca-icone" aria-hidden="true"></span>{{ t('site.nome') }}</a>
-    <nav aria-label="principal">
-      <a href="/{{ lingua }}/"{% if caminho == '/' ~ lingua ~ '/' %} aria-current="page"{% endif %}>{{ t('nav.inicio') }}</a>
-      <a href="/{{ lingua }}/itens"{% if caminho.startswith('/' ~ lingua ~ '/item') %} aria-current="page"{% endif %}>{{ t('nav.itens') }}</a>
-      <a href="/{{ lingua }}/cves"{% if caminho.startswith('/' ~ lingua ~ '/cve') %} aria-current="page"{% endif %}>{{ t('nav.cves') }}</a>
-      <a href="/{{ lingua }}/exploradas"{% if caminho.endswith('/exploradas') %} aria-current="page"{% endif %}>{{ t('nav.exploradas') }}</a>
-      <a href="/{{ lingua }}/alertas"{% if caminho.endswith('/alertas') %} aria-current="page"{% endif %}>{{ t('nav.alertas') }}</a>
-      <a href="/{{ lingua }}/fontes"{% if caminho.endswith('/fontes') %} aria-current="page"{% endif %}>{{ t('nav.fontes') }}</a>
-      <a href="/{{ lingua }}/sobre"{% if caminho.endswith('/sobre') %} aria-current="page"{% endif %}>{{ t('nav.sobre') }}</a>
-      <a href="/{{ 'en' if lingua == 'pt' else 'pt' }}{{ caminho[3:] }}" hreflang="{{ 'en' if lingua == 'pt' else 'pt-BR' }}" lang="{{ 'en' if lingua == 'pt' else 'pt-BR' }}" aria-label="{{ t('nav.lingua_rotulo') }}: {{ t('nav.lingua') }}">{{ t('nav.lingua') }}</a>
-      <button type="button" class="tema" data-tema hidden aria-label="{{ t('nav.tema') }}" data-rotulos="{{ t('tema.auto') }}|{{ t('tema.claro') }}|{{ t('tema.escuro') }}">{{ t('tema.auto') }}</button>
-    </nav>
+  <div class="topo-linha faixa">
+    <a class="marca" href="/{{ lingua }}/"><span class="marca-icone" aria-hidden="true"></span><span>{{ t('site.nome') }}</span></a>
+    <details class="menu">
+      <summary class="botao botao-fantasma menu-botao">{{ t('nav.menu') }}</summary>
+      <div class="menu-painel">
+        <nav aria-label="{{ t('nav.principal') }}" class="nav-principal">
+          <a href="/{{ lingua }}/"{% if caminho == '/' ~ lingua ~ '/' %} aria-current="page"{% endif %}>{{ t('nav.inicio') }}</a>
+          <a href="/{{ lingua }}/itens"{% if caminho.startswith('/' ~ lingua ~ '/item') %} aria-current="page"{% endif %}>{{ t('nav.itens') }}</a>
+          <a href="/{{ lingua }}/cves"{% if caminho.startswith('/' ~ lingua ~ '/cve') %} aria-current="page"{% endif %}>{{ t('nav.cves') }}</a>
+          <a href="/{{ lingua }}/exploradas"{% if caminho.endswith('/exploradas') %} aria-current="page"{% endif %}>{{ t('nav.exploradas') }}</a>
+          <a href="/{{ lingua }}/alertas"{% if caminho.endswith('/alertas') %} aria-current="page"{% endif %}>{{ t('nav.alertas') }}</a>
+          <a href="/{{ lingua }}/fontes"{% if caminho.endswith('/fontes') %} aria-current="page"{% endif %}>{{ t('nav.fontes') }}</a>
+          <a href="/{{ lingua }}/sobre"{% if caminho.endswith('/sobre') %} aria-current="page"{% endif %}>{{ t('nav.sobre') }}</a>
+        </nav>
+        <div class="topo-util">
+          <a class="botao botao-secundario botao-p" href="/{{ 'en' if lingua == 'pt' else 'pt' }}{{ caminho[3:] }}" hreflang="{{ 'en' if lingua == 'pt' else 'pt-BR' }}" lang="{{ 'en' if lingua == 'pt' else 'pt-BR' }}">{{ t('nav.lingua') }}</a>
+          <button type="button" class="botao botao-secundario botao-p tema" data-tema hidden data-rotulos="{{ t('nav.tema') }}: {{ t('tema.auto') }}|{{ t('nav.tema') }}: {{ t('tema.claro') }}|{{ t('nav.tema') }}: {{ t('tema.escuro') }}">{{ t('nav.tema') }}: {{ t('tema.auto') }}</button>
+        </div>
+      </div>
+    </details>
   </div>
   <form class="busca faixa" action="/{{ lingua }}/cves" method="get" role="search">
     <label for="busca-q" class="visualmente-oculto">{{ t('busca.rotulo') }}</label>
     <input id="busca-q" name="q" type="search" maxlength="200" placeholder="{{ t('busca.exemplo') }}" value="{{ (f.get('q') if f is defined else '') }}" autocomplete="off">
-    <button type="submit">{{ t('busca.botao') }}</button>
+    <button type="submit" class="botao botao-primario">{{ t('busca.botao') }}</button>
   </form>
 </header>
-<p class="aviso-beta faixa">{{ t('beta') }}</p>
-<div class="atualizar faixa" data-atualizar hidden data-aceito="{{ t('atualizar.aceito') }}" data-coletando="{{ t('atualizar.coletando') }}" data-aguarde="{{ t('atualizar.aguarde') }}" data-pronto="{{ t('atualizar.pronto') }}" data-recarregar="{{ t('atualizar.recarregar') }}" data-erro="{{ t('atualizar.erro') }}">
-  <button type="button">{{ t('atualizar.botao') }}</button>
-  <span data-aviso role="status" aria-live="polite">{% if meta.gerado_em %}{{ t('atualizar.ultima', quando=meta.gerado_em|data(lingua) ~ ' ' ~ meta.gerado_em[11:16] ~ ' UTC') }}{% endif %}</span>
+<div class="barra-estado faixa">
+  <p class="aviso-beta">{{ t('beta') }}</p>
+  <div class="atualizar" data-atualizar data-aceito="{{ t('atualizar.aceito') }}" data-coletando="{{ t('atualizar.coletando') }}" data-aguarde="{{ t('atualizar.aguarde') }}" data-pronto="{{ t('atualizar.pronto') }}" data-recarregar="{{ t('atualizar.recarregar') }}" data-erro="{{ t('atualizar.erro') }}">
+    <span data-aviso role="status" aria-live="polite">{% if meta.gerado_em %}{{ t('atualizar.ultima', quando=meta.gerado_em|data(lingua) ~ ' ' ~ meta.gerado_em[11:16] ~ ' UTC') }}{% endif %}</span>
+    <button type="button" class="botao botao-secundario botao-p" hidden>{{ t('atualizar.botao') }}</button>
+  </div>
 </div>
 <main id="conteudo" class="faixa">
 {% block conteudo %}{% endblock %}
 </main>
 <footer class="rodape faixa">
+  <nav aria-label="{{ t('rodape.links') }}" class="rodape-links"><a href="/{{ lingua }}/relatorio">{{ t('relatorio.titulo') }}</a> <a href="/{{ lingua }}/sobre">{{ t('nav.sobre') }}</a> <a href="/{{ lingua }}/privacidade">{{ t('privacidade.titulo') }}</a> <a href="/{{ lingua }}/conformidade">{{ t('conformidade.titulo') }}</a> <a href="/{{ lingua }}/api">{{ t('api.titulo') }}</a> <a href="https://github.com/edcarllos/radar" rel="noopener">{{ t('rodape.codigo') }}</a></nav>
   <p>{{ t('rodape.fontes') }} {{ t('rodape.prazos') }} {{ t('rodape.privacidade') }}</p>
-  <nav aria-label="{{ t('rodape.links') }}" class="rodape-links"><a href="/{{ lingua }}/relatorio">{{ t('relatorio.titulo') }}</a> · <a href="/{{ lingua }}/sobre">{{ t('nav.sobre') }}</a> · <a href="/{{ lingua }}/privacidade">{{ t('privacidade.titulo') }}</a> · <a href="/{{ lingua }}/conformidade">{{ t('conformidade.titulo') }}</a> · <a href="/{{ lingua }}/api">{{ t('api.titulo') }}</a></nav>
-  <p><a href="https://github.com/edcarllos/radar" rel="noopener">{{ t('rodape.codigo') }}</a> · <span lang="en">{{ t('aviso.nvd') }}</span></p>
+  <p lang="en">{{ t('aviso.nvd') }}</p>
 </footer>
 </body>
 </html>

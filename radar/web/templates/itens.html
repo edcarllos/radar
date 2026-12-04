@@ -1,45 +1,44 @@
 {% extends "base.html" %}
-{% from "_macros.html" import decisao, situacao, prazo %}
+{% from "_macros.html" import decisao, situacao, prazo, selo_kev %}
 {% block titulo %}{{ t('itens.titulo') }} · {{ t('site.nome') }}{% endblock %}
 {% block conteudo %}
-<h1>{{ t('itens.titulo') }}</h1>
-<p class="sutil">{{ t('itens.desc') }}</p>
+<header class="cabeca">
+  <h1>{{ t('itens.titulo') }}</h1>
+  <p class="cabeca-desc">{{ t('itens.desc') }}</p>
+</header>
 <form class="filtros-inline" method="get" action="/{{ lingua }}/itens">
-  <label>{{ t('filtro.situacao_item') }}
+  <label class="campo">{{ t('filtro.situacao_item') }}
     <select name="situacao">
       <option value="">{{ t('filtro.qualquer') }}</option>
       {% for s in situacoes %}<option value="{{ s }}"{% if p.situacao == s %} selected{% endif %}>{{ t('item.situacao.' ~ s) }}</option>{% endfor %}
     </select></label>
-  <label>{{ t('filtro.tecnologia') }}
+  <label class="campo">{{ t('filtro.tecnologia') }}
     <select name="tecnologia">
       <option value="">{{ t('filtro.qualquer') }}</option>
       {% for k, v in tecnologias|dictsort(by='value') %}<option value="{{ k }}"{% if p.tecnologia == k %} selected{% endif %}>{{ v }}</option>{% endfor %}
     </select></label>
-  <button type="submit">{{ t('lista.aplicar') }}</button>
-  {% if p %}<a href="/{{ lingua }}/itens">{{ t('lista.limpar') }}</a>{% endif %}
+  <div class="acoes"><button type="submit" class="botao botao-primario">{{ t('lista.aplicar') }}</button>
+  {% if p %}<a class="botao botao-fantasma" href="/{{ lingua }}/itens">{{ t('lista.limpar') }}</a>{% endif %}</div>
 </form>
-<p class="sutil">{{ t('itens.total', n=itens|length) }}</p>
+<p class="total">{{ t('itens.total_1') if itens|length == 1 else t('itens.total_n', n=itens|length) }}</p>
 {% if itens %}
-<div class="rolagem">
-<table class="tabela">
-  <caption class="visualmente-oculto">{{ t('itens.titulo') }}</caption>
-  <thead><tr><th scope="col">{{ t('col.item') }}</th><th scope="col">{{ t('col.situacao') }}</th><th scope="col">{{ t('col.decisao') }}</th><th scope="col">{{ t('col.prazo') }}</th><th scope="col">{{ t('col.cves') }}</th><th scope="col">{{ t('col.atualizado') }}</th></tr></thead>
-  <tbody>
-  {% for x in itens %}
-    <tr>
-      <td><a href="/{{ lingua }}/item/{{ x.id }}" lang="pt-BR">{{ x.titulo }}</a><div class="sutil">{{ tecnologias.get(x.tecnologia, x.tecnologia) }}{% if x.kev %} · KEV {{ x.kev|data(lingua) }}{% endif %}{% if x.ransomware %} · ransomware{% endif %}</div></td>
-      <td>{{ situacao(x.situacao, t) }}</td>
-      <td>{% if x.decisao.codigo != 'nao_se_aplica' %}{{ decisao(x.decisao.codigo, t) }}{% else %}–{% endif %}</td>
-      <td>{{ x.decisao.vence_em|data(lingua) }}</td>
-      <td>{{ x.cves }}</td>
-      <td>{{ x.atualizado_em|data(lingua) }}</td>
-    </tr>
-  {% endfor %}
-  </tbody>
-</table>
-</div>
+<ul class="lista lista-soltas">
+{% for x in itens %}
+  <li class="linha">
+    <div class="linha-meta">
+      {{ situacao(x.situacao, t) }}
+      {% if x.decisao.codigo != 'nao_se_aplica' %}{{ decisao(x.decisao.codigo, t) }}{% endif %}
+      {% if x.kev %}{{ selo_kev(t, x.ransomware) }}{% endif %}
+      <span class="linha-data">{{ t('itens.atualizado', data=x.atualizado_em|data(lingua)) }}</span>
+    </div>
+    <a class="linha-titulo" href="/{{ lingua }}/item/{{ x.id }}" lang="pt-BR">{{ x.titulo }}</a>
+    <div class="linha-detalhe"><span>{{ tecnologias.get(x.tecnologia, x.tecnologia) }}</span><span>{{ t('itens.cves_1') if x.cves == 1 else t('itens.cves_n', n=x.cves) }}</span>{% if x.kev %}<span>{{ t('lista.kev_desde', data=x.kev|data(lingua)) }}</span>{% endif %}</div>
+    {% if x.decisao.codigo != 'nao_se_aplica' %}<div class="linha-detalhe">{{ prazo(x.decisao.vence_em, hoje, t, lingua) }}</div>{% endif %}
+  </li>
+{% endfor %}
+</ul>
 <p class="sutil">{{ t('rodape.prazos') }}</p>
 {% else %}
-<p class="sutil">{{ t('lista.vazia') }}</p>
+<p class="vazio">{{ t('lista.vazia') }}</p>
 {% endif %}
 {% endblock %}
