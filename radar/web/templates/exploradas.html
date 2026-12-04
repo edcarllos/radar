@@ -5,7 +5,7 @@
 {% set qs_familia = 'familia=' ~ p.familia ~ '&' if p.familia else '' %}
 <header class="cabeca">
   <h1>{{ t('exploradas.titulo') }}</h1>
-  <p class="cabeca-desc">{{ t('exploradas.desc', n=d.total|milhar(lingua)) }}</p>
+  <p class="cabeca-desc">{{ t('exploradas.desc') }}</p>
 </header>
 <nav class="abas" aria-label="{{ t('filtro.distro') }}">
   <a href="/{{ lingua }}/exploradas{{ '?todos=1' if d.todos }}"{% if not p.familia %} aria-current="page"{% endif %}>{{ t('filtro.qualquer') }}</a>

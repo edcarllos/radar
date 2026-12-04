@@ -281,7 +281,7 @@
   "rodape.links": "Pages",
   "nav.exploradas": "Exploited",
   "exploradas.titulo": "Exploited: KEV catalog per system version",
-  "exploradas.desc": "The {n} vulnerabilities in the CISA KEV catalog, newest first, with the fix status in each tracked system version.",
+  "exploradas.desc": "Vulnerabilities in the CISA KEV catalog, newest first, with the fix status in each tracked system version.",
   "exploradas.nao_lista": "The distribution does not list this CVE",
   "exploradas.paginas": "Pages",
   "exploradas.anterior": "Previous",

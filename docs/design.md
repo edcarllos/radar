@@ -74,7 +74,7 @@ O teste `tests/test_design.py` confere o contraste dos tokens nos dois temas. O 
 - Chrome: axe (WCAG 2.2 AA) com dados reais, 19 páginas × 2 temas × 1280 e 320 px, e o job `navegador`.
 - WebKit (motor do Safari, via Playwright): o mesmo axe e os fluxos de menu, filtros, Exploradas, alertas e sem JavaScript.
 - Firefox: só renderização, por captura de tela a 1280 e 375 px, sem interação.
-- Sem `::details-content` (Chrome < 131, Firefox < 143, Safari < 18.4): o menu fica no botão "Menu" e o `radar.js` abre os filtros na lateral do desktop. Sem JavaScript, continuam recolhíveis.
+- Sem `::details-content` (Chrome < 131, Firefox < 143, Safari < 18.4): o menu fica no botão "Menu" e o `radar.js` abre os filtros na lateral do desktop. Sem JavaScript, continuam recolhíveis. Conferido no Chrome com `CSS.supports` respondendo falso e as regras `@supports` removidas: a 1.280 px o painel abre e o formulário aparece; a 375 px fica recolhido; sem a simulação o script não mexe.
 
 ## Pendências conhecidas
 

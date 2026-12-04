@@ -400,3 +400,19 @@ def test_nenhuma_chave_de_texto_crua_nas_paginas(app):
             caminho, _, qs = caminho.partition("?")
             html = chamar(app, f"/{lingua}{caminho}", qs)[2].decode()
             assert padrao.findall(html.split("<main", 1)[1]) == [], (lingua, caminho)
+
+
+def test_fontes_rotula_o_horario_do_coletor(app, monkeypatch):
+    """O rótulo "horário de Brasília" aparece uma vez no parágrafo do coletor, com ou sem a frase da última coleta."""
+    from radar.web.app import App
+
+    def paragrafo(est):
+        monkeypatch.setattr(App, "estado_coletor", staticmethod(lambda: dict(est)))
+        m = chamar(app, "/pt/fontes")[2].decode().split("<main", 1)[1]
+        return re.sub(r"\s+", " ", re.sub("<[^>]+>", "", re.search(r"</header>\s*(<p>.*?</p>)", m, re.S).group(1)))
+
+    com = paragrafo({"ultima_coleta": {"fim": "2026-12-04T02:07:00Z"}, "proxima": "2026-12-04T03:59:00Z"})
+    assert "03/12/2026 23:07 (horário de Brasília). Próxima pela agenda às 00:59." in com
+    assert com.count("horário de Brasília") == 1
+    sem = paragrafo({"coletando": {"id": 3}, "proxima": "2026-12-04T03:59:00Z"})
+    assert sem.count("horário de Brasília") == 1 and sem.rstrip().endswith("(horário de Brasília).")
