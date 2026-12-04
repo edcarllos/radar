@@ -41,15 +41,35 @@ Job `navegador` na CI (Chrome do runner, Playwright 1.65.2 com hashes, axe-core 
 - Nenhuma requisição fora do site, nenhum `Set-Cookie`, nenhum cookie no navegador e nenhum erro no console (a CSP sem `unsafe-eval` bloqueou até o `wait_for_function` do próprio teste).
 - O tema troca e persiste; o "Atualizar agora" mostra a espera dentro da janela; sem JavaScript o site funciona e o botão não aparece.
 
-## Antes de publicar (portão)
+## Publicação (04/12/2026)
 
-Feito: impressão digital da chave do CAIS (`E8A1 B0C9 FE03 5C07 99B0 CCFA E33A 7507 5B08 030A`) confirmada por você em 04/12/2026.
+Portão liberado por você: impressão digital do CAIS (`E8A1 B0C9 FE03 5C07 99B0 CCFA E33A 7507 5B08 030A`) confirmada; relato privado de vulnerabilidades ligado no repositório.
 
-Dependem de você:
+**App do `srv`** (`~/apps/radar-v2`, clone do repositório):
 
-1. Ligar o relato privado de vulnerabilidades no repositório (`SECURITY.md` e `security.txt` apontam para ele; hoje está desligado).
-2. Rota `radar.esantos.info` no túnel central e o DNS.
-3. Cloudflare (o token `oci-arm-publicar` só cobre Tunnel e DNS): conferir o Bot Fight Mode antes (vale para a zona inteira, inclusive o Mobilog); desligar Web Analytics/RUM, Email Obfuscation e Rocket Loader; regra de cache para o host; regra de limite de taxa.
-4. Mudar para app do `srv` (`~/apps/radar-v2`, `app.conf` com saúde e backup do `state.db`) e a checagem opcional `STATUS=` no vigia compartilhado.
+- `app.conf`: compose, porta 8097, SAUDE `/healthz`, HOST `radar.esantos.info` (túnel central), ATUALIZAR `ferramentas/implantar.sh` (git pull, imagem `radar:<sha>`, compose up; voltar a versão é trocar `RADAR_BUILD` no `.env`), BACKUP `dados/backup/state.db`, STATUS `/api/v1/status`.
+- Dados em `~/apps/radar-v2/dados` (fora do git e do contexto de build, pelo `.dockerignore`). O `~/dev/radar` fica só para testes: o `.env` antigo virou `radar-v2.env.desativado`, porque o mesmo nome de projeto compose substituiria a produção.
+- Backup: ao fim de cada coleta o coletor grava `backup/state.db` com `VACUUM INTO` e troca atômica; o restic leva essa cópia (nunca o arquivo vivo). Primeiro backup da app: 4 arquivos, 0,1 MB.
+- Vigia compartilhado (`~/infra`, commit `vigia: STATUS= por app e pico de memória dos containers`):
+  - `STATUS=` opcional no `app.conf`: o vigia lê `{"ok", "avisos": [{"chave", "texto"}]}` e manda cada aviso ao Telegram de operação (um por chave a cada 6 h). O Radar avisa fonte atrasada (mais de 30 h nas diárias, 6 h nas outras), coleta presa há mais de 3 h e coletor sem pulso.
+  - Pico de memória (`memory.peak` do cgroup) de qualquer container acima de 70% do limite, lido pelo host, sem expor nada no site.
 
-Depois disso: conferir pelo endereço público que não há `Set-Cookie` nem requisição a terceiros e que a segunda chamada vem do cache da Cloudflare.
+**Cloudflare** (zona `esantos.info`, plano grátis):
+
+| Item | Antes | Agora |
+|---|---|---|
+| Bot Fight Mode | desligado | sem mudança (o Mobilog não é afetado) |
+| Web Analytics / RUM | "Enable, excluding EU" (injetava o script para o Brasil; 0 visitas em 24 h) | desligado na zona |
+| Email Obfuscation | ligado na zona | desligado só em `radar.esantos.info` (regra de configuração, que também desliga RUM, Zaraz, Fonts e Rocket Loader no host) |
+| Rocket Loader, Fonts, Speed Brain | desligados | sem mudança |
+| Cache | — | regra de cache só no host: elegível, TTL da borda e do navegador pelo `Cache-Control` da origem (sem isso a zona trocava o `max-age=60` por 4 h) |
+| Limite de taxa | — | 100 requisições a cada 10 s por IP no host; bloqueio de 10 s (a única regra do plano grátis) |
+
+**Conferência pelo endereço público:**
+
+- CSP presente; nenhum `Set-Cookie` em 11 rotas (páginas, feed, API, downloads, `security.txt`, 404); nenhum script injetado (`cloudflareinsights`, `email-decode`, `rocket-loader`, `cdn-cgi`).
+- No navegador: `document.cookie` vazio, todos os recursos de `radar.esantos.info`, nenhum erro no console.
+- Cache: `/pt/` MISS e depois HIT; `/api/v1/estado` BYPASS (`no-store`); navegador recebe `max-age=60`.
+- "Atualizar agora" pela borda: sem cabeçalho ou com outra origem, 403; mesma origem, 202 e a coleta 19 rodou em 127 s.
+- Limite de taxa: 160 requisições em rajada, 94 com 200 e 66 com 429; 12 s depois, 200.
+- Busca por `CVE-2024-3094` redireciona para a página do CVE.
