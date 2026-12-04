@@ -529,6 +529,8 @@ class App:
             dados = self.db.conexao() is not None
             return _json({"ok": True, "dados": dados, "coleta": self.db.meta.get("coleta"),
                           "gerado_em": self.db.meta.get("gerado_em")}, cache="no-store")
+        if caminho == "/.well-known/security.txt":
+            return Resposta("200 OK", SECURITY_TXT.encode(), "text/plain; charset=utf-8", cache=CACHE_PUBLICO)
         if caminho == "/api/v1/estado":
             return _json(self.estado(), cache="no-store")
         if caminho in ("/", "/pt", "/en"):
@@ -601,8 +603,8 @@ class App:
         if resto == "/fontes":
             return self.pagina("fontes.html", lingua, caminho, cache="public, max-age=60, s-maxage=60",
                                fontes=saude_fontes(est := self.estado()), coletor=est)
-        if resto == "/sobre":
-            return self.pagina("sobre.html", lingua, caminho)
+        if resto in ("/sobre", "/privacidade", "/api", "/conformidade"):
+            return self.pagina("texto.html", lingua, caminho, pagina=resto[1:])
         return self.erro(environ, "404 Not Found", "erro.nao_encontrado")
 
     def inicio(self, lingua: str, caminho: str) -> Resposta:
@@ -660,6 +662,12 @@ class App:
                         cache="public, max-age=31536000, immutable")
 
 
+SECURITY_TXT = f"""Contact: https://github.com/edcarllos/radar/security/advisories/new
+Expires: 2027-12-31T23:59:59Z
+Preferred-Languages: pt, en
+Canonical: {config.SITE}/.well-known/security.txt
+Policy: https://github.com/edcarllos/radar/security/policy
+"""
 AVISO_NVD = "This product uses the NVD API but is not endorsed or certified by the NVD."
 DECISOES_LISTA = ("acompanhar", "acompanhar_de_perto", "agir_em_breve", "agir_agora")
 

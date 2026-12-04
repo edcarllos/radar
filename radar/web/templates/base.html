@@ -8,6 +8,8 @@
 <meta name="color-scheme" content="light dark">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <link rel="stylesheet" href="{{ estatico('radar.css') }}">
+<link rel="alternate" hreflang="pt-BR" href="/pt{{ caminho[3:] }}">
+<link rel="alternate" hreflang="en" href="/en{{ caminho[3:] }}">
 <link rel="icon" href="{{ estatico('icone.svg') }}" type="image/svg+xml">
 <script src="{{ estatico('tema.js') }}"></script>
 <script src="{{ estatico('radar.js') }}" defer></script>
@@ -24,6 +26,7 @@
       <a href="/{{ lingua }}/alertas"{% if caminho.endswith('/alertas') %} aria-current="page"{% endif %}>{{ t('nav.alertas') }}</a>
       <a href="/{{ lingua }}/fontes"{% if caminho.endswith('/fontes') %} aria-current="page"{% endif %}>{{ t('nav.fontes') }}</a>
       <a href="/{{ lingua }}/sobre"{% if caminho.endswith('/sobre') %} aria-current="page"{% endif %}>{{ t('nav.sobre') }}</a>
+      <a href="/{{ 'en' if lingua == 'pt' else 'pt' }}{{ caminho[3:] }}" hreflang="{{ 'en' if lingua == 'pt' else 'pt-BR' }}" lang="{{ 'en' if lingua == 'pt' else 'pt-BR' }}" aria-label="{{ t('nav.lingua_rotulo') }}: {{ t('nav.lingua') }}">{{ t('nav.lingua') }}</a>
       <button type="button" class="tema" data-tema hidden aria-label="{{ t('nav.tema') }}" data-rotulos="{{ t('tema.auto') }}|{{ t('tema.claro') }}|{{ t('tema.escuro') }}">{{ t('tema.auto') }}</button>
     </nav>
   </div>
@@ -43,6 +46,7 @@
 </main>
 <footer class="rodape faixa">
   <p>{{ t('rodape.fontes') }} {{ t('rodape.prazos') }} {{ t('rodape.privacidade') }}</p>
+  <nav aria-label="{{ t('rodape.links') }}" class="rodape-links"><a href="/{{ lingua }}/sobre">{{ t('nav.sobre') }}</a> · <a href="/{{ lingua }}/privacidade">{{ t('privacidade.titulo') }}</a> · <a href="/{{ lingua }}/conformidade">{{ t('conformidade.titulo') }}</a> · <a href="/{{ lingua }}/api">{{ t('api.titulo') }}</a></nav>
   <p><a href="https://github.com/edcarllos/radar" rel="noopener">{{ t('rodape.codigo') }}</a> · <span lang="en">{{ t('aviso.nvd') }}</span></p>
 </footer>
 </body>

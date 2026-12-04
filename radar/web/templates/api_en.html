@@ -1,0 +1,30 @@
+<p>Everything the site shows is also available as JSON, with no key and no sign-up. Responses carry the collection number (<code>coleta</code>) and are cached for up to 15 minutes. Please be gentle: at most one query per second, and prefer the <a href="#downloads">bulk files</a> for large loads. Field names are in Portuguese.</p>
+<h2>Endpoints</h2>
+<table class="tabela">
+<caption class="visualmente-oculto">API endpoints</caption>
+<thead><tr><th scope="col">Endpoint</th><th scope="col">Returns</th></tr></thead>
+<tbody>
+<tr><td><code>GET /api/v1/cves</code></td><td>CVE list with the same filters as the search: <code>q</code>, <code>kev=1</code>, <code>ransomware=1</code>, <code>epss</code> (0 to 1), <code>cvss</code> (0 to 10), <code>desde</code> and <code>ate</code> (YYYY-MM-DD), <code>produto</code> (vendor:product), <code>cwe</code>, <code>decisao</code>, <code>distro</code> and <code>situacao</code>, <code>rejeitados=1</code>, <code>ordem</code> (prioridade, recentes, epss, cvss, kev) and <code>limite</code> (up to 200). The next page comes in <code>proxima</code>, to pass as <code>depois</code>. The total stops at 10,000 (<code>total_mais</code>).</td></tr>
+<tr><td><code>GET /api/v1/cve/CVE-YYYY-NNNN</code></td><td>Everything about one CVE: CVSS scores with their source, EPSS, KEV, SSVC, decision, CWE, products, references, fix status per distro, curated items, national alerts and history.</td></tr>
+<tr><td><code>GET /api/v1/itens</code></td><td>Curated items (summary); filters <code>situacao</code> and <code>tecnologia</code>.</td></tr>
+<tr><td><code>GET /api/v1/item/&lt;id&gt;</code></td><td>One full curated item.</td></tr>
+<tr><td><code>GET /api/v1/alertas</code></td><td>CTIR Gov and CAIS alerts (title, date, CVEs, link); filter <code>fonte</code> (ctir, cais).</td></tr>
+<tr><td><code>GET /api/v1/estado</code></td><td>Status of the collector, the sources and "Update now".</td></tr>
+</tbody>
+</table>
+<p>An unknown or repeated parameter returns 400. Parameters out of order redirect (301) to the canonical URL. A query over 0.8 s returns 503 with <code>Retry-After</code>.</p>
+<h2 id="feeds">Atom feeds</h2>
+<ul>
+<li><a href="/en/feeds/itens.atom"><code>/en/feeds/itens.atom</code></a>: new or updated curated items.</li>
+<li><a href="/en/feeds/kev.atom"><code>/en/feeds/kev.atom</code></a>: new KEV catalog entries.</li>
+<li><a href="/en/feeds/alertas.atom"><code>/en/feeds/alertas.atom</code></a>: Brazilian national alerts.</li>
+</ul>
+<h2 id="downloads">Bulk files</h2>
+<p>Generated at every collection, with summary fields only, together with <a href="/downloads/NOTICE.txt">NOTICE.txt</a> (source attribution and licenses):</p>
+<ul>
+<li><a href="/downloads/cves.csv.gz"><code>cves.csv.gz</code></a>: every CVE (ID, publication, status, CVSS, severity, EPSS, KEV, ransomware and decision).</li>
+<li><a href="/downloads/kev-distros.csv"><code>kev-distros.csv</code></a>: each KEV CVE × system version, with status, fixed version or KB and package.</li>
+<li><a href="/downloads/itens.json"><code>itens.json</code></a>: full curated items.</li>
+<li><a href="/downloads/alertas.json"><code>alertas.json</code></a>: national alerts (title, date, CVEs and link).</li>
+</ul>
+<p>The decision and deadlines are a Radar suggestion. This product uses the NVD API but is not endorsed or certified by the NVD.</p>

@@ -15,10 +15,10 @@
   <tbody>
   {% for f in fontes %}
     <tr>
-      <td><a href="{{ f.url }}" rel="noopener">{{ f.rotulo }}</a></td>
+      <td><a href="{{ f.url }}" rel="noopener">{{ t('fonte.' ~ f.nome) }}</a></td>
       <td><span class="selo fonte-{{ f.situacao }}">{{ t('fontes.' ~ f.situacao) }}</span>{% if f.erro and f.situacao != 'ok' %}<div class="sutil">{{ f.erro }}</div>{% endif %}</td>
       <td>{% if f.ultimo_ok %}{{ f.ultimo_ok|data(lingua) }} {{ f.ultimo_ok[11:16] }} UTC<div class="sutil">{{ t('fontes.idade', h=f.idade_horas|numero(1, lingua), limite=f.limite_horas) }}</div>{% else %}–{% endif %}</td>
-      <td>{{ f.licenca }}</td>
+      <td>{{ t('licenca.' ~ f.nome) }}</td>
     </tr>
   {% endfor %}
   </tbody>

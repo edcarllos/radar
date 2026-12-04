@@ -1,0 +1,30 @@
+<p>Tudo o que o site mostra sai também em JSON, sem chave e sem cadastro. As respostas trazem o número da coleta (<code>coleta</code>) e ficam em cache por até 15 minutos. Use com moderação: no máximo uma consulta por segundo, e prefira os <a href="#downloads">arquivos completos</a> para cargas grandes.</p>
+<h2>Endereços</h2>
+<table class="tabela">
+<caption class="visualmente-oculto">Endereços da API</caption>
+<thead><tr><th scope="col">Endereço</th><th scope="col">O que devolve</th></tr></thead>
+<tbody>
+<tr><td><code>GET /api/v1/cves</code></td><td>Lista de CVEs com os mesmos filtros da busca: <code>q</code>, <code>kev=1</code>, <code>ransomware=1</code>, <code>epss</code> (0 a 1), <code>cvss</code> (0 a 10), <code>desde</code> e <code>ate</code> (AAAA-MM-DD), <code>produto</code> (fornecedor:produto), <code>cwe</code>, <code>decisao</code>, <code>distro</code> e <code>situacao</code>, <code>rejeitados=1</code>, <code>ordem</code> (prioridade, recentes, epss, cvss, kev) e <code>limite</code> (até 200). A próxima página vem em <code>proxima</code>, para passar em <code>depois</code>. O total para em 10.000 (<code>total_mais</code>).</td></tr>
+<tr><td><code>GET /api/v1/cve/CVE-AAAA-NNNN</code></td><td>Tudo sobre um CVE: notas CVSS com a fonte, EPSS, KEV, SSVC, decisão, CWE, produtos, referências, correção por distro, itens curados, alertas nacionais e histórico.</td></tr>
+<tr><td><code>GET /api/v1/itens</code></td><td>Itens curados (resumo); filtros <code>situacao</code> e <code>tecnologia</code>.</td></tr>
+<tr><td><code>GET /api/v1/item/&lt;id&gt;</code></td><td>Um item curado completo.</td></tr>
+<tr><td><code>GET /api/v1/alertas</code></td><td>Alertas do CTIR Gov e do CAIS (título, data, CVEs, link); filtro <code>fonte</code> (ctir, cais).</td></tr>
+<tr><td><code>GET /api/v1/estado</code></td><td>Estado do coletor, das fontes e do "Atualizar agora".</td></tr>
+</tbody>
+</table>
+<p>Parâmetro desconhecido ou repetido devolve 400. Os parâmetros fora de ordem redirecionam (301) para a URL canônica. Consulta que passa de 0,8 s devolve 503 com <code>Retry-After</code>.</p>
+<h2 id="feeds">Feeds Atom</h2>
+<ul>
+<li><a href="/pt/feeds/itens.atom"><code>/pt/feeds/itens.atom</code></a>: itens curados novos ou atualizados.</li>
+<li><a href="/pt/feeds/kev.atom"><code>/pt/feeds/kev.atom</code></a>: entradas novas no catálogo KEV.</li>
+<li><a href="/pt/feeds/alertas.atom"><code>/pt/feeds/alertas.atom</code></a>: alertas nacionais.</li>
+</ul>
+<h2 id="downloads">Arquivos completos</h2>
+<p>Gerados a cada coleta, só com campos de resumo, junto com o arquivo <a href="/downloads/NOTICE.txt">NOTICE.txt</a> (atribuição e licenças das fontes):</p>
+<ul>
+<li><a href="/downloads/cves.csv.gz"><code>cves.csv.gz</code></a>: todos os CVEs (ID, publicação, status, CVSS, severidade, EPSS, KEV, ransomware e decisão).</li>
+<li><a href="/downloads/kev-distros.csv"><code>kev-distros.csv</code></a>: cada CVE do KEV × versão de sistema, com o estado, a versão ou KB e o pacote.</li>
+<li><a href="/downloads/itens.json"><code>itens.json</code></a>: os itens curados completos.</li>
+<li><a href="/downloads/alertas.json"><code>alertas.json</code></a>: os alertas nacionais (título, data, CVEs e link).</li>
+</ul>
+<p>A decisão e os prazos são sugestão do Radar. <span lang="en">This product uses the NVD API but is not endorsed or certified by the NVD.</span></p>

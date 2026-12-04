@@ -73,6 +73,7 @@ def app(tmp_path, monkeypatch):
 
 def test_paginas_basicas_e_cabecalhos(app):
     for caminho in ("/pt/", "/pt/cves", "/pt/cve/CVE-2024-0001", "/pt/sobre", "/pt/itens", "/pt/alertas",
+                    "/pt/privacidade", "/pt/api", "/pt/conformidade", "/en/", "/en/sobre", "/en/item/openssl-2026-01",
                     "/pt/fontes", "/pt/item/openssl-2026-01"):
         s, cab, corpo = chamar(app, caminho)
         assert s == 200, caminho
@@ -255,3 +256,29 @@ def test_atualizar_agora_um_pedido_so(app, tmp_path, monkeypatch):
     assert _refresh(app)[0] == 429
     e = json.loads(chamar(app, "/api/v1/estado")[2])["atualizar"]
     assert e["espera_s"] > 1700 and not e["na_fila"]
+
+
+def test_i18n_chaves_iguais_e_usadas():
+    import re
+    from pathlib import Path
+    pasta = Path(webapp.__file__).parent
+    pt = json.loads((pasta / "i18n" / "pt.json").read_text(encoding="utf-8"))
+    en = json.loads((pasta / "i18n" / "en.json").read_text(encoding="utf-8"))
+    assert set(pt) == set(en)
+    assert all(v.strip() for v in en.values())
+    usadas = set()
+    for arq in (pasta / "templates").glob("*.html"):
+        usadas |= set(re.findall(r"(?<![\w.])t\('([a-z_.]+[a-z_])'[,)]", arq.read_text(encoding="utf-8")))
+    assert usadas - set(pt) == set()
+
+
+def test_paginas_em_ingles(app):
+    s, _, corpo = chamar(app, "/en/item/openssl-2026-01")
+    html = corpo.decode()
+    assert s == 200 and '<html lang="en">' in html and "Curated text is in Portuguese only." in html
+    assert 'lang="pt-BR">OpenSSL: execução remota' in html  # texto curado marcado como português
+    assert 'href="/pt/item/openssl-2026-01"' in html  # troca de idioma na mesma página
+    s, _, corpo = chamar(app, "/en/")
+    assert s == 200 and "Update now" in corpo.decode() and "Atualizar agora" not in corpo.decode()
+    s, cab, corpo = chamar(app, "/.well-known/security.txt")
+    assert s == 200 and corpo.startswith(b"Contact: https://github.com/edcarllos/radar/security")

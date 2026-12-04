@@ -9,7 +9,7 @@
 
 {% if saude %}
 <p class="alerta-fontes" role="status">{{ t('inicio.fontes_problema', n=saude|length) }}
-  {% for f in saude %}<span class="selo fonte-{{ f.situacao }}">{{ f.rotulo }}: {{ t('fontes.' ~ f.situacao) }}</span> {% endfor %}
+  {% for f in saude %}<span class="selo fonte-{{ f.situacao }}">{{ t('fonte.' ~ f.nome) }}: {{ t('fontes.' ~ f.situacao) }}</span> {% endfor %}
   <a href="/{{ lingua }}/fontes">{{ t('inicio.ver_fontes') }} →</a></p>
 {% endif %}
 
