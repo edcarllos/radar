@@ -59,9 +59,8 @@ FONTES = {  # em ordem: ubuntu_cve usa a curadoria, os avisos (dsa, usn) e a NVD
     "msrc": msrc.atualizar,
     "nacionais": nacionais.atualizar,
 }
-# Fontes pesadas (arquivos grandes, minutos de CPU): uma vez por dia, e nunca no "Atualizar agora".
-DIARIAS = {"debian", "ubuntu", "redhat", "msrc"}
-LENTAS = {"usn", "ubuntu_cve"}  # fora do "Atualizar agora": dependem da ubuntu.com, que às vezes leva minutos
+DIARIAS = config.DIARIAS
+LENTAS = config.LENTAS
 INTERVALO_DIARIA = timedelta(hours=20)
 REPETIR_FALHA = timedelta(hours=4)
 

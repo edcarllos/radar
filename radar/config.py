@@ -32,3 +32,9 @@ def serve_atual() -> Path | None:
         return (SERVE / os.readlink(link)) / "serve.db"
     except OSError:
         return None
+
+# Agenda das fontes (o coletor usa; a API usa para dizer quando uma fonte está atrasada).
+# Pesadas (arquivos grandes, minutos de CPU): uma vez por dia, e nunca no "Atualizar agora".
+DIARIAS = frozenset({"debian", "ubuntu", "redhat", "msrc"})
+# Fora do "Atualizar agora": dependem da ubuntu.com, que às vezes leva minutos.
+LENTAS = frozenset({"usn", "ubuntu_cve"})

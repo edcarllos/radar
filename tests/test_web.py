@@ -341,3 +341,29 @@ def test_relatorio_e_exploradas(app):
     assert chamar(app, "/pt/exploradas", "pagina=1")[0] == 400  # a página 1 é a URL sem parâmetro
     assert chamar(app, "/pt/exploradas", "pagina=5")[0] == 404
     assert chamar(app, "/pt/exploradas", "familia=bsd")[0] == 400
+
+
+def test_status_de_operacao():
+    from datetime import UTC, datetime
+
+    from radar.web import status
+    agora = datetime(2026, 12, 4, 12, tzinfo=UTC)
+    est = {"pulso": "2026-12-04T11:59:40Z", "coletando": None, "fontes": [
+        {"nome": "kev", "ultimo_ok": "2026-12-04T10:00:00Z", "erro": None},
+        {"nome": "usn", "ultimo_ok": "2026-12-04T02:00:00Z", "erro": "ErroFonte: só 282 avisos"},
+        {"nome": "debian", "ultimo_ok": "2026-12-03T08:00:00Z", "erro": None},
+        {"nome": "redhat", "ultimo_ok": "2026-12-02T08:00:00Z", "erro": None}]}
+    av = {a["chave"]: a["texto"] for a in status.avisos(est, agora)}
+    assert set(av) == {"atraso-usn", "atraso-redhat"}  # debian é diária: 28 h ainda está no prazo
+    assert "282 avisos" in av["atraso-usn"]
+    est = {"pulso": "2026-12-04T11:30:00Z", "coletando": {"id": 9, "inicio": "2026-12-04T08:00:00Z",
+                                                       "motivo": "agenda", "fonte": "nvd"}, "fontes": []}
+    assert {a["chave"] for a in status.avisos(est, agora)} == {"sem-pulso", "presa-9"}
+    est["coletando"]["motivo"] = "inicial"  # a carga inicial leva horas de propósito
+    assert {a["chave"] for a in status.avisos(est, agora)} == {"sem-pulso"}
+
+
+def test_rota_status(app):
+    s, cab, corpo = chamar(app, "/api/v1/status")
+    assert s == 200 and "no-store" in cab["cache-control"]
+    assert set(json.loads(corpo)) == {"ok", "avisos"}

@@ -15,6 +15,7 @@ Rotas
   /api/v1/itens          itens curados (resumo); /api/v1/item/<id> item completo
   /api/v1/alertas        alertas nacionais
   /api/v1/estado         estado do coletor (não vai para o cache)
+  /api/v1/status         avisos de operação para o vigia do servidor (fonte atrasada, coleta presa)
   /healthz               a API responde e há banco publicado
   /static/<hash>/<arq>   arquivos estáticos, cache de um ano
 """
@@ -36,6 +37,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from .. import config, cve, distros
 from . import atualizar, consultas, feeds, textos
+from . import status as operacao
 
 AQUI = Path(__file__).parent
 ESTATICOS = AQUI / "static"
@@ -586,6 +588,9 @@ class App:
             return Resposta("200 OK", SECURITY_TXT.encode(), "text/plain; charset=utf-8", cache=CACHE_PUBLICO)
         if caminho == "/api/v1/estado":
             return _json(self.estado(), cache="no-store")
+        if caminho == "/api/v1/status":
+            av = operacao.avisos(self.estado_coletor())
+            return _json({"ok": not av, "avisos": av}, cache="no-store")
         if caminho in ("/", "/pt", "/en"):
             return _redirecionar("/en/" if caminho == "/en" else "/pt/")
         if self.db.conexao() is None:
