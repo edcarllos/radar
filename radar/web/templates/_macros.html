@@ -11,8 +11,8 @@
 {% macro selo_ransomware() -%}
 <span class="selo selo-kev">ransomware</span>
 {%- endmacro %}
-{% macro cvss(nota, sev, lingua, rotulo=true) -%}
-<span class="selo selo-nota sev-{{ (sev or '')|lower }}">{% if rotulo %}<span class="selo-rotulo">CVSS</span> {% endif %}{{ nota|numero(1, lingua) if nota is not none else '–' }}</span>
+{% macro cvss(nota, sev, lingua, rotulo=true, versao=none) -%}
+<span class="selo selo-nota sev-{{ (sev or '')|lower }}">{% if rotulo %}<span class="selo-rotulo">CVSS{% if versao %} {{ versao }}{% endif %}</span> {% endif %}{{ nota|numero(1, lingua) if nota is not none else '–' }}</span>
 {%- endmacro %}
 {% macro situacao(codigo, t) -%}
 <span class="selo situacao-{{ codigo }}">{{ t('item.situacao.' ~ codigo) }}</span>

@@ -50,7 +50,7 @@
 <div class="barra-estado faixa">
   <p class="aviso-beta">{{ t('beta') }}</p>
   <div class="atualizar" data-atualizar data-aceito="{{ t('atualizar.aceito') }}" data-coletando="{{ t('atualizar.coletando') }}" data-aguarde="{{ t('atualizar.aguarde') }}" data-pronto="{{ t('atualizar.pronto') }}" data-recarregar="{{ t('atualizar.recarregar') }}" data-erro="{{ t('atualizar.erro') }}">
-    <span data-aviso role="status" aria-live="polite">{% if meta.gerado_em %}{{ t('atualizar.ultima', quando=meta.gerado_em|data(lingua) ~ ' ' ~ meta.gerado_em[11:16] ~ ' UTC') }}{% endif %}</span>
+    <span data-aviso role="status" aria-live="polite">{% if meta.gerado_em %}{{ t('atualizar.ultima', quando=meta.gerado_em|data_hora(lingua) ~ ' (' ~ t('hora.brasilia') ~ ')') }}{% endif %}</span>
     <button type="button" class="botao botao-secundario botao-p" hidden>{{ t('atualizar.botao') }}</button>
   </div>
 </div>

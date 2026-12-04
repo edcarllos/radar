@@ -7,7 +7,7 @@
 </header>
 <ul class="lista-meses">
 {% for m in meses %}
-  <li><a href="/{{ lingua }}/relatorio/{{ m.mes }}">{{ m.mes }}</a>{% if m.parcial %} <span class="selo tom-medio">{{ t('relatorio.parcial') }}</span>{% endif %}</li>
+  <li><a href="/{{ lingua }}/relatorio/{{ m.mes }}">{{ t('mes.titulo', mes=t('mes.' ~ m.mes[5:7]|int), ano=m.mes[:4]) }}</a>{% if m.parcial %} <span class="selo tom-medio">{{ t('relatorio.parcial') }}</span>{% endif %}</li>
 {% else %}
   <li class="sutil">{{ t('lista.vazia') }}</li>
 {% endfor %}
