@@ -1,11 +1,18 @@
-{% macro decisao(codigo, t, curta=false) -%}
-<span class="selo decisao-{{ codigo }}">{{ t('decisao.' ~ codigo) }}{% if not curta %} · {{ prazos[codigo] }}d{% endif %}</span>
+{# Componentes do sistema de design (docs/design.md). Cada selo leva a classe do código; o CSS liga o código a um tom. #}
+{% macro decisao(codigo, t, curta=true) -%}
+<span class="selo decisao-{{ codigo }}">{{ t('decisao.' ~ codigo) }}</span>
 {%- endmacro %}
 {% macro kev(c, t) -%}
 {% if c.kev %}<span class="selo selo-kev" title="{{ t('cve.kev') }}">KEV{% if c.ransomware %} · ransomware{% endif %}</span>{% endif %}
 {%- endmacro %}
-{% macro cvss(nota, sev, lingua) -%}
-{% if nota is not none %}<span class="nota sev-{{ (sev or '')|lower }}">{{ nota|numero(1, lingua) }}</span>{% else %}<span class="nota sev-">–</span>{% endif %}
+{% macro selo_kev(t, ransomware=false) -%}
+<span class="selo selo-kev" title="{{ t('cve.kev') }}">KEV{% if ransomware %} · ransomware{% endif %}</span>
+{%- endmacro %}
+{% macro selo_ransomware() -%}
+<span class="selo selo-kev">ransomware</span>
+{%- endmacro %}
+{% macro cvss(nota, sev, lingua, rotulo=true) -%}
+<span class="selo selo-nota sev-{{ (sev or '')|lower }}">{% if rotulo %}<span class="selo-rotulo">CVSS</span> {% endif %}{{ nota|numero(1, lingua) if nota is not none else '–' }}</span>
 {%- endmacro %}
 {% macro situacao(codigo, t) -%}
 <span class="selo situacao-{{ codigo }}">{{ t('item.situacao.' ~ codigo) }}</span>
@@ -13,6 +20,19 @@
 {% macro linha_estado(codigo, t) -%}
 <span class="selo linha-{{ codigo }}">{{ t('linha.' ~ codigo) }}</span>
 {%- endmacro %}
-{% macro prazo(dz, t, lingua) -%}
-{% if dz.vence_em %}<span class="prazo" title="{{ t('decisao.sugestao') }}">{{ t('item.vence', data=dz.vence_em|data(lingua)) }}</span>{% endif %}
+{# Prazo sugerido: sempre com o rótulo; vencido vira selo crítico com a contagem de dias. "hoje" é a data dos dados. #}
+{% macro prazo(vence, hoje, t, lingua) -%}
+{% if vence %}{% set n = vence|dias_desde(hoje) %}
+<span class="prazo{% if n > 0 %} prazo-vencido{% endif %}"><span class="prazo-rotulo">{{ t('prazo.rotulo') }}:</span>
+{%- if n > 0 %} <span class="selo tom-critico">{{ t('prazo.vencido_1') if n == 1 else t('prazo.vencido_n', n=n) }}</span> <span class="prazo-data">{{ vence|data(lingua) }}</span>
+{%- elif n == 0 %} <strong>{{ t('prazo.hoje') }}</strong>
+{%- else %} <strong>{{ t('item.vence', data=vence|data(lingua)) }}</strong>{% endif %}</span>
+{%- endif %}
+{%- endmacro %}
+{% macro paginacao(t, rotulo, anterior=none, proxima=none, info=none, rotulo_anterior=none) -%}
+<nav class="paginacao" aria-label="{{ rotulo }}">
+  {% if anterior %}<a class="botao botao-secundario" href="{{ anterior }}">← {{ rotulo_anterior or t('exploradas.anterior') }}</a>{% else %}<span></span>{% endif %}
+  {% if info %}<span class="paginacao-info">{{ info }}</span>{% endif %}
+  {% if proxima %}<a class="botao botao-secundario" rel="next" href="{{ proxima }}">{{ t('lista.proxima') }} →</a>{% else %}<span></span>{% endif %}
+</nav>
 {%- endmacro %}

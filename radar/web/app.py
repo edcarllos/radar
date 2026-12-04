@@ -551,8 +551,10 @@ class App:
 
     def pagina(self, modelo: str, lingua: str, caminho: str, status="200 OK", cache=CACHE_PUBLICO, **ctx) -> Resposta:
         t = textos.Textos(lingua)
+        meta = self.db.meta or {}
+        hoje = (meta.get("gerado_em") or datetime.now(UTC).isoformat())[:10]  # data dos dados, coerente com o ETag
         html = self.jinja.get_template(modelo).render(
-            t=t, lingua=lingua, caminho=caminho, meta=self.db.meta, contagem=self.db.contagem, **ctx)
+            t=t, lingua=lingua, caminho=caminho, meta=self.db.meta, contagem=self.db.contagem, hoje=hoje, **ctx)
         return Resposta(status, html.encode(), cache=cache)
 
     def erro(self, environ, status: str, chave: str, detalhe: str = "") -> Resposta:
