@@ -36,7 +36,7 @@ O teste `tests/test_design.py` confere o contraste dos tokens nos dois temas. O 
 | Campo | `<label class="campo">Rótulo<input …></label>`; caixa de marcar em `.caixa` | borda forte, hover e foco; caixa de 18 px dentro de uma linha clicável de 32 px ou mais |
 | Selo | `.selo` + a classe do código (`decisao-*`, `situacao-*`, `estado-*`, `linha-*`, `fonte-*`, `sev-*`) ou um tom (`tom-*`) | o CSS liga cada código a um tom. Exploração confirmada (`selo-kev`, `situacao-explorado`) é sólida, para não se confundir com a decisão |
 | Nota CVSS | macro `cvss()` | sempre com o rótulo "CVSS", menos na tabela de notas, onde a coluna já diz |
-| Prazo | macro `prazo(vence, hoje, t, lingua)` | "Prazo (sugestão do Radar): até 05/12/2026"; "vence hoje"; já vencido: selo crítico "vencido há N dias" com a data ao lado. `hoje` é a data dos dados, coerente com o ETag |
+| Prazo | macro `prazo(vence, hoje, t, lingua)` | "Prazo (sugestão do Radar): até 05/12/2026"; "vence hoje"; já vencido: selo crítico "vencido há N dias" com a data ao lado. `hoje` é a data dos dados no horário de Brasília (UTC−3), coerente com o ETag; data ilegível mostra só a data |
 | Cartão | `.cartao`, `.cartao-cabeca` (título + link "ver todos"), `.cartao-desc` | |
 | Linha de lista | `.lista > .linha` com `.linha-meta` (selos e `.linha-data` à direita), `.linha-titulo`, `.linha-resumo`, `.linha-detalhe` | `.lista-soltas` vira um cartão por linha. Itens, CVEs, KEV, alertas e eventos usam o mesmo desenho |
 | Métrica | `.metricas > li > a.metrica` com `.metrica-valor` e `.metrica-rotulo` | `.metrica-critico` |

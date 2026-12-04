@@ -109,7 +109,15 @@ def test_dias_do_prazo():
     assert dias_desde("2026-11-26", "2026-12-04") == 8  # vencido
     assert dias_desde("2026-12-04", "2026-12-04T02:07:00Z") == 0  # vence hoje
     assert dias_desde("2026-12-10", "2026-12-04") == -6  # ainda no prazo
-    assert dias_desde(None, "2026-12-04") == 0
+    assert dias_desde(None, "2026-12-04") is None and dias_desde("x", "2026-12-04") is None
+
+
+def test_hoje_e_a_data_de_brasilia():
+    from radar.web.textos import hoje_brasilia
+    assert hoje_brasilia("2026-12-04T02:07:00Z") == "2026-12-03"  # 23:07 de 03/12 em Brasília
+    assert hoje_brasilia("2026-12-04T03:00:00Z") == "2026-12-04"
+    assert hoje_brasilia("2026-12-04T15:00:00") == "2026-12-04"  # sem fuso: trata como UTC
+    assert len(hoje_brasilia(None)) == 10 and len(hoje_brasilia("lixo")) == 10
 
 
 def test_toda_chave_literal_dos_templates_existe_nas_duas_linguas():
@@ -140,3 +148,5 @@ def test_prazo_nos_tres_casos(lingua):
     assert t("prazo.hoje") in hoje and "tom-critico" not in hoje
     assert "tom-critico" not in futuro and ("10/12/2026" if lingua == "pt" else "2026-12-10") in futuro
     assert str(macro(None, "2026-12-04", t, lingua)).strip() == ""
+    ilegivel = str(macro("2026-13-40", "2026-12-04", t, lingua))
+    assert t("prazo.rotulo") in ilegivel and t("prazo.hoje") not in ilegivel and "tom-critico" not in ilegivel

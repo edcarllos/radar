@@ -20,11 +20,11 @@
 {% macro linha_estado(codigo, t) -%}
 <span class="selo linha-{{ codigo }}">{{ t('linha.' ~ codigo) }}</span>
 {%- endmacro %}
-{# Prazo sugerido: sempre com o rótulo; vencido vira selo crítico com a contagem de dias. "hoje" é a data dos dados. #}
+{# Prazo sugerido: sempre com o rótulo; vencido vira selo crítico com a contagem de dias. "hoje" é a data dos dados no horário de Brasília. Data ilegível: só a data, sem "vence hoje". #}
 {% macro prazo(vence, hoje, t, lingua) -%}
 {% if vence %}{% set n = vence|dias_desde(hoje) %}
-<span class="prazo{% if n > 0 %} prazo-vencido{% endif %}"><span class="prazo-rotulo">{{ t('prazo.rotulo') }}:</span>
-{%- if n > 0 %} <span class="selo tom-critico">{{ t('prazo.vencido_1') if n == 1 else t('prazo.vencido_n', n=n) }}</span> <span class="prazo-data">{{ vence|data(lingua) }}</span>
+<span class="prazo{% if n is not none and n > 0 %} prazo-vencido{% endif %}"><span class="prazo-rotulo">{{ t('prazo.rotulo') }}:</span>
+{%- if n is not none and n > 0 %} <span class="selo tom-critico">{{ t('prazo.vencido_1') if n == 1 else t('prazo.vencido_n', n=n) }}</span> <span class="prazo-data">{{ vence|data(lingua) }}</span>
 {%- elif n == 0 %} <strong>{{ t('prazo.hoje') }}</strong>
 {%- else %} <strong>{{ t('item.vence', data=vence|data(lingua)) }}</strong>{% endif %}</span>
 {%- endif %}
