@@ -46,7 +46,7 @@ O teste `tests/test_design.py` confere o contraste dos tokens nos dois temas. O 
 | Abas | `nav.abas` com `aria-current="page"` | |
 | Etiqueta de filtro | `.filtros-ativos .etiqueta` | remove aquele filtro; nome acessível "Remover filtro …" |
 | Sumário | `nav > ul.sumario` com âncoras | página de CVE e de item |
-| Menu | `details.menu` no topo | celular: botão "Menu" abre um painel sobre o conteúdo. Desktop: sempre aberto em linha (`::details-content`); navegador sem esse recurso mantém o botão |
+| Menu | `details.menu` no topo | até 1.179 px: botão "Menu" abre um painel sobre o conteúdo (links em coluna no celular, em linha a partir de 600 px). A partir de 1.180 px (o menu em linha precisa de uns 1.110 px): sempre aberto em linha (`::details-content`); navegador sem esse recurso mantém o botão |
 | Painel de filtros | `details.painel-filtros` | celular: recolhido acima da lista, com "Filtros (N ativos)". Desktop: coluna lateral aberta, com título próprio |
 | Estado vazio | `.vazio` | texto explica o que apareceria ali |
 
@@ -66,3 +66,5 @@ O teste `tests/test_design.py` confere o contraste dos tokens nos dois temas. O 
 
 - Em Exploradas, a versão corrigida aparece só no `title` do selo, invisível em tela de toque e no teclado. A planilha `kev-distros.csv` tem tudo.
 - A tabela de correção por distro do item rola para o lado no celular (cerca de 450 px de largura).
+- Exploradas usa uma região com rolagem própria (cabeçalho fixo) dentro da página, ou seja, duas rolagens.
+- O desktop sem `::details-content` (navegadores antigos) e o Firefox e o Safari não foram conferidos; o caminho de reserva é o botão "Menu".

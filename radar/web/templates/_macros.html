@@ -3,10 +3,10 @@
 <span class="selo decisao-{{ codigo }}">{{ t('decisao.' ~ codigo) }}</span>
 {%- endmacro %}
 {% macro kev(c, t) -%}
-{% if c.kev %}<span class="selo selo-kev" title="{{ t('cve.kev') }}">KEV{% if c.ransomware %} · ransomware{% endif %}</span>{% endif %}
+{% if c.kev %}<span class="selo selo-kev">KEV{% if c.ransomware %} · ransomware{% endif %}</span>{% endif %}
 {%- endmacro %}
 {% macro selo_kev(t, ransomware=false) -%}
-<span class="selo selo-kev" title="{{ t('cve.kev') }}">KEV{% if ransomware %} · ransomware{% endif %}</span>
+<span class="selo selo-kev">KEV{% if ransomware %} · ransomware{% endif %}</span>
 {%- endmacro %}
 {% macro selo_ransomware() -%}
 <span class="selo selo-kev">ransomware</span>

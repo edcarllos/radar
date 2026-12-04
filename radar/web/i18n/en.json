@@ -23,7 +23,7 @@
   "inicio.kev_desc": "Flaws with confirmed exploitation, newest first.",
   "inicio.ver_kev": "See the whole KEV catalog",
   "inicio.eventos": "Recent changes",
-  "inicio.sem_eventos": "No changes in the last 90 days. This lists KEV catalog additions and removals, confirmed ransomware use and EPSS band jumps.",
+  "inicio.sem_eventos": "The Radar has not seen any change from one collection to the next yet. This lists KEV catalog additions and removals, confirmed ransomware use and EPSS band jumps that the Radar detects.",
   "inicio.epss": "Highest exploitation probability (EPSS), outside KEV",
   "inicio.ver_epss": "Sort by EPSS",
   "evento.kev_entrou": "added to KEV",

@@ -110,3 +110,33 @@ def test_dias_do_prazo():
     assert dias_desde("2026-12-04", "2026-12-04T02:07:00Z") == 0  # vence hoje
     assert dias_desde("2026-12-10", "2026-12-04") == -6  # ainda no prazo
     assert dias_desde(None, "2026-12-04") == 0
+
+
+def test_toda_chave_literal_dos_templates_existe_nas_duas_linguas():
+    import json
+    raiz = Path(__file__).parent.parent / "radar" / "web"
+    usadas = set()
+    for arq in (raiz / "templates").glob("*.html"):
+        usadas |= set(re.findall(r"""\bt\(\s*['"]([\w.]+)['"](?!\s*~)""", arq.read_text(encoding="utf-8")))
+    for lingua in ("pt", "en"):
+        textos = json.loads((raiz / "i18n" / f"{lingua}.json").read_text(encoding="utf-8"))
+        assert sorted(usadas - set(textos)) == [], lingua
+
+
+@pytest.mark.parametrize("lingua", ["pt", "en"])
+def test_prazo_nos_tres_casos(lingua):
+    from radar.web.app import App
+    from radar.web.textos import Textos
+    macro = App().jinja.get_template("_macros.html").module.prazo
+    t = Textos(lingua)
+    vencido = str(macro("2026-11-26", "2026-12-04", t, lingua))
+    hoje = str(macro("2026-12-04", "2026-12-04", t, lingua))
+    futuro = str(macro("2026-12-10", "2026-12-04", t, lingua))
+    um_dia = str(macro("2026-12-03", "2026-12-04", t, lingua))
+    for html in (vencido, hoje, futuro, um_dia):
+        assert t("prazo.rotulo") in html and "prazo." not in html  # rótulo presente, nenhuma chave crua
+    assert t("prazo.vencido_n", n=8) in vencido and "tom-critico" in vencido
+    assert t("prazo.vencido_1") in um_dia
+    assert t("prazo.hoje") in hoje and "tom-critico" not in hoje
+    assert "tom-critico" not in futuro and ("10/12/2026" if lingua == "pt" else "2026-12-10") in futuro
+    assert str(macro(None, "2026-12-04", t, lingua)).strip() == ""

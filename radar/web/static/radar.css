@@ -201,7 +201,7 @@ a.linha-titulo { color: var(--c-texto); text-decoration: none; }
 a.linha-titulo:hover { color: var(--c-link); text-decoration: underline; }
 .linha-resumo { margin: var(--e-1) 0 0; font-size: var(--fs-3); overflow-wrap: anywhere; }
 .linha-detalhe { margin-top: var(--e-1); color: var(--c-texto-2); font-size: var(--fs-3); overflow-wrap: anywhere; }
-.linha-detalhe > * + *::before { content: "· "; }
+.linha-detalhe > * + *::before { content: "·"; margin: 0 .4em; }
 .lista-soltas .linha { background: var(--c-superficie); border: 1px solid var(--c-borda); border-radius: var(--r-3);
   padding: var(--e-4); margin-bottom: var(--e-3); box-shadow: var(--sombra-1); }
 .lista-soltas .linha:first-child { padding-top: var(--e-4); }
@@ -296,16 +296,21 @@ a.metrica:hover { border-color: var(--c-link); }
 .topo-util { display: flex; flex-wrap: wrap; gap: var(--e-2); }
 .busca { display: flex; gap: var(--e-2); padding-bottom: var(--e-3); }
 .busca input { flex: 1; min-width: 0; }
-/* no desktop o menu fica sempre aberto em linha; navegador sem ::details-content mantém o botão "Menu" */
-@media (min-width: 861px) {
+/* tablet: o painel do menu mostra os links em linha, que cabem */
+@media (min-width: 600px) {
+  .nav-principal { flex-direction: row; flex-wrap: wrap; gap: var(--e-1); }
+  .busca input { max-width: 640px; }
+}
+/* a partir de 1180 px (o menu em linha precisa de uns 1.110 px) ele fica sempre aberto no topo;
+   navegador sem ::details-content mantém o botão "Menu" */
+@media (min-width: 1180px) {
   @supports selector(::details-content) {
     .menu > summary { display: none; }
     .menu::details-content { content-visibility: visible; display: block; }
     .menu-painel { position: static; flex-direction: row; align-items: center; gap: var(--e-4); padding: 0; background: none;
       border: 0; box-shadow: none; }
-    .nav-principal { flex-direction: row; flex-wrap: wrap; gap: 2px; }
-    .nav-principal a { min-height: var(--alvo-p); font-size: var(--fs-3); }
-    .busca input { max-width: 640px; }
+    .nav-principal { flex-wrap: nowrap; gap: 2px; }
+    .nav-principal a { min-height: var(--alvo-p); font-size: var(--fs-3); white-space: nowrap; }
   }
 }
 

@@ -23,7 +23,7 @@
   "inicio.kev_desc": "Falhas com exploração confirmada, das mais recentes para as mais antigas.",
   "inicio.ver_kev": "Ver todo o catálogo KEV",
   "inicio.eventos": "Mudanças recentes",
-  "inicio.sem_eventos": "Nenhuma mudança nos últimos 90 dias. Aqui aparecem entradas e saídas do catálogo KEV, uso em ransomware confirmado e saltos de faixa no EPSS.",
+  "inicio.sem_eventos": "O Radar ainda não viu nenhuma mudança de uma coleta para outra. Aqui aparecem entradas e saídas do catálogo KEV, uso em ransomware confirmado e saltos de faixa no EPSS que o Radar detectar.",
   "inicio.epss": "Maior probabilidade de exploração (EPSS), fora do KEV",
   "inicio.ver_epss": "Ver por EPSS",
   "evento.kev_entrou": "entrou no KEV",
