@@ -149,7 +149,8 @@ def comparar(v1: list[dict], v2: list[dict], limite: int | None = 8) -> dict:
             x, y = f(a[i]), f(b[i])
             if json.dumps(x, sort_keys=True, default=list) != json.dumps(y, sort_keys=True, default=list):
                 dif.append({"id": i, "v1": x, "v2": y})
-        out["campos"][nome] = {"iguais": len(set(a) & set(b)) - len(dif), "diferentes": len(dif), "exemplos": dif[:limite]}
+        out["campos"][nome] = {"iguais": len(set(a) & set(b)) - len(dif), "diferentes": len(dif),
+                               "exemplos": dif[:limite]}
     return out
 
 

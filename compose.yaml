@@ -10,7 +10,7 @@ x-endurecido: &endurecido
   security_opt: ["no-new-privileges:true"]
   tmpfs: ["/tmp:size=64m"]
   restart: unless-stopped
-  environment:
+  environment: &ambiente
     TZ: America/Bahia
     HOME: /tmp
     RADAR_DADOS: /data
@@ -27,6 +27,9 @@ services:
       context: .
       args: {RADAR_BUILD: "${RADAR_BUILD:-dev}"}
     command: ["python", "-m", "radar.coletor"]
+    environment:
+      <<: *ambiente
+      RADAR_CONVIVENCIA: ${RADAR_CONVIVENCIA:-1}  # fase 5: diff diário com a v1
     mem_limit: 2g
     memswap_limit: 2g
     cpu_shares: 256

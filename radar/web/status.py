@@ -4,7 +4,9 @@
 Avisos:
 - fonte atrasada: último sucesso há mais de 30 h (diárias) ou 6 h (as outras; a agenda é de 2 em 2 h);
 - coleta presa: em andamento há mais de 3 h (a carga inicial fica de fora);
-- coletor sem pulso: `estado.json` sem regravação há mais de 10 min.
+- coletor sem pulso: `estado.json` sem regravação há mais de 10 min;
+- convivência com a v1 (fase 5, só se ligada): o último dia comparável tem diferença não explicada, ou nenhuma
+  comparação há mais de 36 h.
 """
 
 from datetime import UTC, datetime, timedelta
@@ -15,6 +17,7 @@ ATRASO_DIARIA = timedelta(hours=30)
 ATRASO = timedelta(hours=6)
 COLETA_PRESA = timedelta(hours=3)
 SEM_PULSO = timedelta(minutes=10)
+CONVIVENCIA_PARADA = timedelta(hours=36)
 
 
 def _quando(v) -> datetime | None:
@@ -43,6 +46,7 @@ def avisos(estado: dict, agora: datetime | None = None) -> list[dict]:
     if inicio and c.get("motivo") != "inicial" and agora - inicio > COLETA_PRESA:
         out.append({"chave": f"presa-{c.get('id')}",
                     "texto": f"coleta {c.get('id')} em andamento há {_horas(agora - inicio)} (fonte {c.get('fonte')})"})
+    out += _convivencia(estado.get("convivencia"), agora)
     for f in estado.get("fontes") or []:
         nome = f.get("nome")
         limite = ATRASO_DIARIA if nome in config.DIARIAS else ATRASO
@@ -52,3 +56,20 @@ def avisos(estado: dict, agora: datetime | None = None) -> list[dict]:
             erro = f"; erro: {f['erro'][:200]}" if f.get("erro") else ""
             out.append({"chave": f"atraso-{nome}", "texto": f"fonte {nome} atrasada: {idade}{erro}"})
     return out
+
+
+def _convivencia(c: dict | None, agora: datetime) -> list[dict]:
+    ultimos = (c or {}).get("ultimos") or []
+    if not ultimos:  # antes da primeira comparação não há o que cobrar
+        return []
+    feito = _quando(ultimos[-1]["feito_em"])
+    if feito is None or agora - feito > CONVIVENCIA_PARADA:
+        quando = f"há {_horas(agora - feito)}" if feito else "sem data"
+        return [{"chave": "convivencia-parada", "texto": f"convivência v1 × v2: última comparação {quando}"}]
+    comparaveis = [s for s in ultimos if s.get("comparavel")]
+    if comparaveis and comparaveis[-1].get("nao_explicadas"):
+        s = comparaveis[-1]
+        return [{"chave": f"convivencia-{s['v1_coleta']}",
+                 "texto": f"convivência v1 × v2 em {s['dia']}: {s['nao_explicadas']} diferença(s) não explicada(s) "
+                          f"de {s['diferencas']}"}]
+    return []

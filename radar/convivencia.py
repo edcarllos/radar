@@ -25,8 +25,7 @@ painel (`estado.json`), de onde saem `/api/v1/convivencia` e o aviso de operaç�
 
 import json
 import sqlite3
-import urllib.request
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -50,17 +49,47 @@ CREATE TABLE IF NOT EXISTS convivencia(
 """
 
 
-def _baixar(url: str) -> dict:
-    req = urllib.request.Request(url, headers={"User-Agent": "radar-v2-convivencia"})
-    with urllib.request.urlopen(req, timeout=60) as r:  # noqa: S310 - URL fixa do Pages da v1
-        return json.loads(r.read())
-
-
 def _explicadas() -> dict:
     return json.loads(EXPLICADAS.read_text(encoding="utf-8"))
 
 
 # ---------------------------------------------------------------- classificação
+# Fonte da v1 (nome em coleta.fontes_estado) -> o que ela alimenta. Se a própria v1 diz que a fonte falhou ou está
+# desatualizada, a diferença nessas famílias tem causa comprovada do lado da v1.
+FONTE_V1 = {
+    "Ubuntu (páginas de CVE)": {"ubuntu", "prioridade_ubuntu"},
+    "Ubuntu OVAL": {"ubuntu"},
+    "Ubuntu CVE Tracker": {"ubuntu"},
+    "Avisos USN": {"ubuntu"},
+    "Debian Security Tracker": {"debian"},
+    "Avisos DSA/DLA": {"debian"},
+    "Red Hat (dados de segurança)": {"rhel"},
+    "Microsoft (Security Update Guide)": {"windows"},
+    "FIRST EPSS": {"epss"},
+}
+
+
+def fontes_v1_fora(vulns: dict) -> dict[str, str]:
+    """família -> "fonte (estado)" para as fontes da v1 que não estavam em dia nesta coleta."""
+    out = {}
+    for f in (vulns.get("coleta") or {}).get("fontes_estado") or []:
+        if f.get("estado") != "em dia":
+            for fam in FONTE_V1.get(f.get("fonte"), ()):
+                out[fam] = f"{f['fonte']} ({f.get('estado')})"
+    return out
+
+
+def _familias_linhas(v1: dict, v2: dict) -> set[str]:
+    from . import distros
+    return {distros.VERSOES.get(rel, {}).get("familia", rel) for rel in _rels_diferentes(v1, v2)}
+
+
+def _por_fonte_v1(familias: set[str], fora: dict[str, str]) -> str | None:
+    if familias and familias <= set(fora):
+        return "v1 sem dado atual: " + "; ".join(sorted({fora[f] for f in familias}))
+    return None
+
+
 def _explica_ubuntu(v1: dict, v2: dict) -> str | None:
     """`linhas_deb_ubu`: {rel: [(pacote, estado, versão, aviso)]} dos dois lados."""
     from . import distros
@@ -84,15 +113,36 @@ def _explica_pontuacao(v1, v2) -> str | None:
     return None
 
 
+def _rels_diferentes(v1: dict, v2: dict) -> set[str]:
+    return {rel for rel in set(v1) | set(v2)
+            if sorted(map(tuple, v1.get(rel, []))) != sorted(map(tuple, v2.get(rel, [])))}
+
+
 def _explica_rhel(item: str, v1: dict, v2: dict, lista: list[dict]) -> str | None:
-    difs = {rel for rel in set(v1) | set(v2) if sorted(map(tuple, v1.get(rel, []))) != sorted(map(tuple, v2.get(rel, [])))}
+    difs = _rels_diferentes(v1, v2)
     for x in lista:
         if x["id"] == item and difs <= set(x["rel"]):
             return x["motivo"]
     return None
 
 
-def classificar_itens(r: dict, exp: dict) -> list[dict]:
+def _familias_pontuacao(v1, v2) -> set[str]:
+    """Campos de `pontuacao` que diferem, com os nomes usados em FONTE_V1 (epss, prioridade_ubuntu)."""
+    nomes = ("valor", "versao", "fonte", "epss", "prioridade_ubuntu")
+    return {n for n, a, b in zip(nomes, v1, v2, strict=True) if a != b}
+
+
+def _explica_epss(v1, v2, epss_dias: tuple[str | None, str | None]) -> str | None:
+    """Só o EPSS difere e as duas versões leram arquivos do EPSS de dias diferentes."""
+    d1, d2 = epss_dias
+    if _familias_pontuacao(v1, v2) == {"epss"} and d1 and d2 and d1 != d2:
+        return f"EPSS de dias diferentes: v1 {d1}, v2 {d2}"
+    return None
+
+
+def classificar_itens(r: dict, exp: dict, fora: dict | None = None,
+                      epss_dias: tuple[str | None, str | None] = (None, None)) -> list[dict]:
+    fora = fora or {}
     out = []
     for i in r["so_v1"]:
         out.append({"tipo": "item_so_v1", "id": i, "explicacao": None})
@@ -102,16 +152,21 @@ def classificar_itens(r: dict, exp: dict) -> list[dict]:
         for d in c["exemplos"]:
             e = None
             if campo == "linhas_deb_ubu":
-                e = _explica_ubuntu(d["v1"], d["v2"])
+                e = (_explica_ubuntu(d["v1"], d["v2"])
+                     or _por_fonte_v1(_familias_linhas(d["v1"], d["v2"]), fora))
             elif campo == "pontuacao":
-                e = _explica_pontuacao(d["v1"], d["v2"])
+                e = (_explica_pontuacao(d["v1"], d["v2"]) or _explica_epss(d["v1"], d["v2"], epss_dias)
+                     or _por_fonte_v1(_familias_pontuacao(d["v1"], d["v2"]), fora))
             elif campo == "linhas_rhel":
-                e = _explica_rhel(d["id"], d["v1"], d["v2"], exp.get("linhas_rhel", []))
+                e = (_explica_rhel(d["id"], d["v1"], d["v2"], exp.get("linhas_rhel", []))
+                     or _por_fonte_v1(_familias_linhas(d["v1"], d["v2"]), fora))
             out.append({"tipo": campo, "id": d["id"], "v1": d["v1"], "v2": d["v2"], "explicacao": e})
     return out
 
 
-def classificar_kev(r: dict, exp: dict) -> list[dict]:
+def classificar_kev(r: dict, exp: dict, fora: dict | None = None) -> list[dict]:
+    from . import distros
+    fora = fora or {}
     fixas = {(x["cve"], x["rel"]): x["motivo"] for x in exp.get("kev", [])}
     out = []
     for rel, c in r.items():
@@ -121,7 +176,7 @@ def classificar_kev(r: dict, exp: dict) -> list[dict]:
             elif d["tipo"] == "explicada_fornecedor":
                 e = "Windows: a v1 só consultava a Microsoft com fornecedor 'Microsoft' no KEV"
             else:
-                e = fixas.get((d["cve"], rel))
+                e = fixas.get((d["cve"], rel)) or _por_fonte_v1({distros.VERSOES[rel]["familia"]}, fora)
             out.append({"tipo": f"kev_{d['tipo']}", "id": d["cve"], "rel": rel, "v1": d["v1"], "v2": d["v2"],
                         "explicacao": e})
     return out
@@ -135,6 +190,17 @@ def _kev_versao(downloads: Path) -> str | None:
         return None
 
 
+def _epss_dia_v1(v1c: dict) -> str | None:
+    """Dia (UTC) da cópia do EPSS que a v1 usou: o arquivo do FIRST é diário e datado em UTC."""
+    for f in v1c.get("fontes_estado") or []:
+        if f.get("fonte") == "FIRST EPSS" and f.get("copia"):
+            try:
+                return datetime.fromisoformat(f["copia"]).astimezone(UTC).date().isoformat()
+            except ValueError:
+                return None
+    return None
+
+
 def comparar(serve_db: Path, downloads: Path, vulns: dict, exploradas: dict, fontes: list[dict],
              agora: datetime | None = None) -> dict:
     agora = agora or datetime.now(FUSO)
@@ -146,11 +212,14 @@ def comparar(serve_db: Path, downloads: Path, vulns: dict, exploradas: dict, fon
     exp = _explicadas()
     ri = paridade_itens.comparar(vulns.get("itens", []), v2_itens, limite=None)
     rk = paridade.kev(exploradas, serve_db, limite=None)
-    difs = classificar_itens(ri, exp) + classificar_kev(rk, exp)
+    fora = fontes_v1_fora(vulns)
     v1c = vulns.get("coleta") or {}
+    epss_dias = (_epss_dia_v1(v1c), (meta.get("epss_modelo") or "").rpartition(" ")[2] or None)
+    difs = classificar_itens(ri, exp, fora, epss_dias) + classificar_kev(rk, exp, fora)
     entrada = {
         "v1": {"coleta": v1c.get("id"), "data": v1c.get("data"), "kev_versao": v1c.get("kev_versao"),
-               "itens": len(vulns.get("itens", [])), "kev": len(exploradas.get("itens", []))},
+               "itens": len(vulns.get("itens", [])), "kev": len(exploradas.get("itens", [])),
+               "fontes": {f.get("fonte"): [f.get("estado"), f.get("copia")] for f in v1c.get("fontes_estado") or []}},
         "v2": {"coleta": meta.get("coleta"), "gerado_em": meta.get("gerado_em"), "data": dia,
                "kev_versao": _kev_versao(downloads), "epss_modelo": meta.get("epss_modelo"),
                "fontes": {f["nome"]: f.get("ultimo_ok") for f in fontes}},
@@ -163,13 +232,17 @@ def comparar(serve_db: Path, downloads: Path, vulns: dict, exploradas: dict, fon
     nao_exp = [d for d in difs if not d["explicacao"]]
     bruto = {
         "itens": {"v1": ri["itens_v1"], "v2": ri["itens_v2"], "so_v1": len(ri["so_v1"]), "so_v2": len(ri["so_v2"]),
-                  "campos": {k: {"iguais": c["iguais"], "diferentes": c["diferentes"]} for k, c in ri["campos"].items()}},
+                  "campos": {k: {"iguais": c["iguais"], "diferentes": c["diferentes"]}
+                             for k, c in ri["campos"].items()}},
+        "epss_dias": {"v1": epss_dias[0], "v2": epss_dias[1]},
         "kev": {rel: {"total": c["total"], "pct": c["pct"], "pct_com_explicadas": c["pct_com_explicadas"]}
                 for rel, c in rk.items() if c["total"]},
     }
     resumo = {"v1_coleta": v1c.get("id"), "dia": dia, "feito_em": agora.isoformat(timespec="seconds"),
               "comparavel": not motivos, "nao_comparavel": motivos, "diferencas": len(difs),
               "explicadas": len(difs) - len(nao_exp), "nao_explicadas": len(nao_exp),
+              "por_fonte_v1": sum(1 for d in difs if (d["explicacao"] or "").startswith("v1 sem dado atual")),
+              "v1_fontes_fora": sorted(set(fora.values())),
               "limpo": not motivos and not nao_exp}
     return {"resumo": resumo, "entrada": entrada, "bruto": bruto, "diferencas": difs}
 
@@ -215,14 +288,24 @@ def resumos(est) -> list[dict]:
     return [json.loads(r) for (r,) in est.execute("SELECT resumo FROM convivencia ORDER BY feito_em")]
 
 
-def talvez_rodar(est, serve_db: Path, downloads: Path, pasta: Path, fontes: list[dict], log=print) -> dict | None:
-    """Roda se a v1 publicou uma coleta ainda não comparada. Devolve o resultado ou None."""
+def nova_coleta_v1(est, pasta_v1: Path) -> str | None:
+    """GET condicional do vulns.json da v1. Devolve o id da coleta se ela ainda não foi comparada."""
+    from . import rede
     est.executescript(ESQUEMA)
-    vulns = _baixar(V1 + "vulns.json")
-    v1_id = (vulns.get("coleta") or {}).get("id")
+    rede.baixar(V1 + "vulns.json", pasta_v1 / "vulns.json", tentativas=1, timeout=60)
+    v1_id = (json.loads((pasta_v1 / "vulns.json").read_bytes()).get("coleta") or {}).get("id")
     if not v1_id or est.execute("SELECT 1 FROM convivencia WHERE v1_coleta=?", (v1_id,)).fetchone():
         return None
-    exploradas = _baixar(V1 + "exploradas.json")
+    return v1_id
+
+
+def executar(est, serve_db: Path, downloads: Path, pasta: Path, pasta_v1: Path, fontes: list[dict], log=print):
+    """Depois da coleta "convivencia" da v2: compara com a coleta da v1 já baixada e grava o resultado."""
+    from . import rede
+    vulns = json.loads((pasta_v1 / "vulns.json").read_bytes())
+    v1_id = (vulns.get("coleta") or {}).get("id")
+    rede.baixar(V1 + "exploradas.json", pasta_v1 / "exploradas.json", tentativas=3, timeout=120)
+    exploradas = json.loads((pasta_v1 / "exploradas.json").read_bytes())
     if exploradas.get("gerado_em") != v1_id:
         log(f"convivência: exploradas.json ({exploradas.get('gerado_em')}) ainda não é da coleta {v1_id}")
         return None
@@ -232,3 +315,9 @@ def talvez_rodar(est, serve_db: Path, downloads: Path, pasta: Path, fontes: list
     log(f"convivência: v1 {v1_id}, comparável={s['comparavel']}, diferenças {s['diferencas']} "
         f"({s['nao_explicadas']} não explicadas)")
     return r
+
+
+def painel(est) -> dict:
+    """O que vai para o estado.json: os últimos resumos e a situação do critério da troca."""
+    rs = resumos(est)
+    return {"ultimos": rs[-30:], "criterio": criterio(rs)}

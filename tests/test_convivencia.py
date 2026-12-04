@@ -1,0 +1,206 @@
+import json
+import os
+import sqlite3
+from datetime import UTC, datetime, timedelta
+
+from radar import coletor, convivencia, cve, estado
+from tests.test_coletor import fonte_nvd
+from tests.test_nvd import registro
+from tests.test_web import preparar_dados
+
+AGORA = datetime(2026, 12, 9, 10, 0, tzinfo=convivencia.FUSO)
+
+
+# ---------------------------------------------------------------- classificação
+def test_ubuntu_nao_verificado_e_explicado():
+    v1 = {"u2404": [["openssl", "nao_verificado", "", ""]]}
+    v2 = {"u2404": [["openssl", "c", "3.0.13-0ubuntu3.5", "USN-7000-1"]]}
+    assert convivencia._explica_ubuntu(v1, v2)
+    v2 = {"u2404": [["outro", "c", "1", "USN-1"]]}  # pacote diferente: não explica
+    assert convivencia._explica_ubuntu(v1, v2) is None
+    assert convivencia._explica_ubuntu({"deb12": [["a", "o", "", ""]]}, {"deb12": []}) is None
+
+
+def test_fonte_da_v1_fora_explica_so_a_familia_dela():
+    vulns = {"coleta": {"fontes_estado": [
+        {"fonte": "Microsoft (Security Update Guide)", "estado": "desatualizada", "copia": "2026-11-27T19:12-03:00"},
+        {"fonte": "Red Hat (dados de segurança)", "estado": "em dia", "copia": "2026-12-09T09:35-03:00"}]}}
+    fora = convivencia.fontes_v1_fora(vulns)
+    assert set(fora) == {"windows"}
+    rk = {"ws2022": {"exemplos": [{"cve": "CVE-2026-1", "v1": None, "v2": ("c", "KB1", None), "tipo": "so_v2"}]},
+          "el9": {"exemplos": [{"cve": "CVE-2026-2", "v1": ("o", "-", None), "v2": ("c", "1", "x"),
+                                "tipo": "estado_ou_versao"}]}}
+    d = {x["rel"]: x["explicacao"] for x in convivencia.classificar_kev(rk, {"kev": []}, fora)}
+    assert d["ws2022"].startswith("v1 sem dado atual: Microsoft") and d["el9"] is None
+    # linhas de RHEL com a Red Hat em dia na v1: continua sem explicação
+    ri = {"so_v1": [], "so_v2": [], "campos": {"linhas_rhel": {"exemplos": [
+        {"id": "x", "v1": {"el9": [["a", "o", "", ""]]}, "v2": {"el9": [["a", "c", "1", "RHSA"]]}}]}}}
+    assert convivencia.classificar_itens(ri, {}, fora)[0]["explicacao"] is None
+
+
+def test_epss_de_dias_diferentes():
+    v1, v2 = (9.8, "3.1", "nvd", 0.5, None), (9.8, "3.1", "nvd", 0.6, None)
+    ri = {"so_v1": [], "so_v2": [], "campos": {"pontuacao": {"exemplos": [{"id": "x", "v1": v1, "v2": v2}]}}}
+    assert convivencia.classificar_itens(ri, {}, {}, ("2026-12-09", "2026-12-08"))[0]["explicacao"]
+    assert convivencia.classificar_itens(ri, {}, {}, ("2026-12-09", "2026-12-09"))[0]["explicacao"] is None
+    outro = (9.1, "3.1", "nvd", 0.6, None)  # a nota também mudou: não é só o EPSS
+    ri["campos"]["pontuacao"]["exemplos"][0]["v2"] = outro
+    assert convivencia.classificar_itens(ri, {}, {}, ("2026-12-09", "2026-12-08"))[0]["explicacao"] is None
+    assert convivencia._epss_dia_v1({"fontes_estado": [
+        {"fonte": "FIRST EPSS", "estado": "em dia", "copia": "2026-12-09T22:04-03:00"}]}) == "2026-12-10"
+
+
+# ---------------------------------------------------------------- critério
+def _r(dia, comparavel=True, limpo=True):
+    return {"dia": dia, "feito_em": f"{dia}T09:50:00-03:00", "comparavel": comparavel, "limpo": limpo}
+
+
+def test_criterio_cinco_dias_com_patch_tuesday():
+    assert convivencia._patch_tuesday(datetime(2026, 12, 1).date()).isoformat() == "2026-12-08"
+    dias = [_r(f"2026-12-{d:02d}") for d in (5, 6, 7, 8)]
+    c = convivencia.criterio(dias)
+    assert c["dias_limpos_seguidos"] == 4 and not c["inclui_patch_tuesday"] and not c["fechado"]
+    dias.append(_r("2026-12-09", comparavel=False))  # não comparável: não conta nem quebra
+    dias.append(_r("2026-12-10"))  # depois do Patch Tuesday de 08/12
+    c = convivencia.criterio(dias)
+    assert c["dias_limpos_seguidos"] == 5 and c["inclui_patch_tuesday"] and c["fechado"]
+    c = convivencia.criterio([*dias, _r("2026-12-11", limpo=False)])
+    assert c["dias_limpos_seguidos"] == 0 and not c["fechado"]
+
+
+# ---------------------------------------------------------------- ponta a ponta
+def _v1_igual(tmp_path):
+    serve = (tmp_path / "serve" / os.readlink(tmp_path / "serve" / "atual")) / "serve.db"
+    con = sqlite3.connect(serve)
+    itens = [json.loads(d) for (d,) in con.execute("SELECT dados FROM item ORDER BY ordem")]
+    so = {}
+    for c, r, e, v, p in con.execute("SELECT * FROM cve_distro"):
+        so.setdefault(cve.para_id(c), {})[r] = {"e": e, "v": v, "p": p}
+    kev_ids = [cve.para_id(c) for (c,) in con.execute("SELECT cve FROM kev")]
+    con.close()
+    dia = AGORA.date().isoformat()
+    vulns = {"coleta": {"id": f"{dia}T09:36-03:00", "data": dia, "kev_versao": "2026.12.09",
+                        "fontes_estado": [{"fonte": "FIRST EPSS", "estado": "em dia",
+                                           "copia": f"{dia}T09:04-03:00"}]}, "itens": itens}
+    exploradas = {"gerado_em": vulns["coleta"]["id"], "itens": [{"cve": c, "so": so.get(c, {})} for c in kev_ids]}
+    return serve, vulns, exploradas
+
+
+def test_comparar_igual_e_com_diferenca(tmp_path):
+    preparar_dados(tmp_path)
+    serve, vulns, exploradas = _v1_igual(tmp_path)
+    (tmp_path / "downloads").mkdir(exist_ok=True)
+    (tmp_path / "downloads" / "kev.json").write_text('{"catalogVersion": "2026.12.09"}')
+    r = convivencia.comparar(serve, tmp_path / "downloads", vulns, exploradas, [], AGORA)
+    s = r["resumo"]
+    assert s["comparavel"] and s["diferencas"] == 0 and s["limpo"], r
+    assert r["bruto"]["itens"]["v1"] == r["bruto"]["itens"]["v2"] == 1
+    # uma diferença sem causa conhecida: fica bruta e "não explicada"
+    vulns["itens"][0]["cves"] = [*vulns["itens"][0]["cves"], "CVE-2099-0001"]
+    r = convivencia.comparar(serve, tmp_path / "downloads", vulns, exploradas, [], AGORA)
+    assert r["resumo"]["nao_explicadas"] == 1 and not r["resumo"]["limpo"]
+    # catálogo KEV diferente: registrado, mas não comparável
+    vulns["coleta"]["kev_versao"] = "2026.12.08"
+    r = convivencia.comparar(serve, tmp_path / "downloads", vulns, exploradas, [], AGORA)
+    assert not r["resumo"]["comparavel"] and "catálogo KEV" in r["resumo"]["nao_comparavel"][0]
+    est = estado.abrir(tmp_path / "state" / "state.db")
+    convivencia.gravar(est, tmp_path / "convivencia", r)
+    convivencia.gravar(est, tmp_path / "convivencia", r)  # idempotente pela coleta da v1
+    assert len(convivencia.resumos(est)) == 1
+    assert len(list((tmp_path / "convivencia").glob("*.json"))) == 1
+
+
+# ---------------------------------------------------------------- coletor
+def test_coletor_roda_coleta_completa_quando_a_v1_publica(tmp_path, monkeypatch):
+    chamadas = []
+    fontes = {"nvd": fonte_nvd([registro("CVE-2024-0001")]),
+              "debian": lambda _c, _d: chamadas.append("debian") or {},
+              "usn": lambda _c, _d: chamadas.append("usn") or {}}
+    c = coletor.Coletor(tmp_path, fontes, conviver=True)
+    v1 = {"id": None}
+    comparadas = []
+
+    def nova(est, pasta):
+        pasta.mkdir(parents=True, exist_ok=True)
+        (pasta / "vulns.json").write_text(json.dumps({"coleta": {"id": v1["id"]}}))
+        return v1["id"] if v1["id"] not in comparadas else None
+
+    def executar(est, serve_db, *_a, **_k):
+        assert serve_db.exists()
+        comparadas.append(v1["id"])
+
+    monkeypatch.setattr(coletor.convivencia, "nova_coleta_v1", nova)
+    monkeypatch.setattr(coletor.convivencia, "executar", executar)
+    assert c.motivo() == "inicial"
+    c.coletar("inicial")
+    chamadas.clear()
+    real = coletor._agora
+    desloc = [timedelta(0)]
+    monkeypatch.setattr(coletor, "_agora", lambda: real() + desloc[0])
+    v1["id"] = "2026-12-09T09:36-03:00"
+    assert c.motivo() == "convivencia"
+    assert c.motivo() is None  # checa a v1 no máximo a cada 10 min
+    c.coletar("convivencia")
+    assert sorted(chamadas) == ["debian", "usn"]  # diária e lenta forçadas, mesmo com a debian recente
+    assert comparadas == [v1["id"]]
+    desloc[0] = timedelta(minutes=11)
+    assert c.motivo() is None  # já comparada
+    painel = json.loads((tmp_path / "ctl" / "estado.json").read_text())
+    assert "convivencia" in painel and "criterio" in painel["convivencia"]
+
+
+def test_coletor_sem_convivencia_nao_consulta_a_v1(tmp_path, monkeypatch):
+    c = coletor.Coletor(tmp_path, {"nvd": fonte_nvd([registro("CVE-2024-0001")])}, conviver=False)
+    c.coletar("inicial")
+    monkeypatch.setattr(coletor.convivencia, "nova_coleta_v1", lambda *a: (_ for _ in ()).throw(AssertionError))
+    assert c.motivo() is None
+
+
+def test_v1_fora_do_ar_nao_atrapalha(tmp_path, monkeypatch):
+    c = coletor.Coletor(tmp_path, {"nvd": fonte_nvd([registro("CVE-2024-0001")])}, conviver=True)
+    c.coletar("inicial")
+
+    def falha(*_a):
+        raise OSError("sem rede")
+
+    monkeypatch.setattr(coletor.convivencia, "nova_coleta_v1", falha)
+    assert c.motivo() is None
+
+
+# ---------------------------------------------------------------- status e API
+def test_avisos_de_convivencia():
+    from radar.web import status
+    agora = datetime(2026, 12, 9, 15, tzinfo=UTC)
+    base = {"pulso": "2026-12-09T14:59:50Z", "fontes": []}
+    assert status.avisos({**base, "convivencia": {"ultimos": []}}, agora) == []
+    ok = {"v1_coleta": "a", "dia": "2026-12-09", "feito_em": "2026-12-09T09:50:00-03:00", "comparavel": True,
+          "diferencas": 3, "nao_explicadas": 0}
+    assert status.avisos({**base, "convivencia": {"ultimos": [ok]}}, agora) == []
+    ruim = {**ok, "v1_coleta": "b", "nao_explicadas": 2}
+    av = status.avisos({**base, "convivencia": {"ultimos": [ok, ruim]}}, agora)
+    assert [a["chave"] for a in av] == ["convivencia-b"] and "2 diferença" in av[0]["texto"]
+    nc = {**ruim, "v1_coleta": "c", "comparavel": False}  # o último não comparável não esconde o anterior
+    assert [a["chave"] for a in status.avisos({**base, "convivencia": {"ultimos": [ruim, nc]}}, agora)] == [
+        "convivencia-b"]
+    velho = {**ok, "feito_em": "2026-12-07T09:50:00-03:00"}
+    assert [a["chave"] for a in status.avisos({**base, "convivencia": {"ultimos": [velho]}}, agora)] == [
+        "convivencia-parada"]
+
+
+def test_rota_convivencia(tmp_path, monkeypatch):
+    from radar import config
+    from radar.web import app as webapp
+    from tests.test_web import chamar
+    preparar_dados(tmp_path)
+    monkeypatch.setattr(config, "SERVE", tmp_path / "serve")
+    monkeypatch.setattr(config, "CTL", tmp_path / "ctl")
+    monkeypatch.setattr(config, "PEDIDOS", tmp_path / "pedidos")
+    app = webapp.App()
+    s, cab, corpo = chamar(app, "/api/v1/convivencia")
+    assert s == 200 and "no-store" in cab["cache-control"] and json.loads(corpo) == {"ativa": False}
+    p = tmp_path / "ctl" / "estado.json"
+    d = json.loads(p.read_text())
+    d["convivencia"] = {"ultimos": [], "criterio": {"fechado": False}}
+    p.write_text(json.dumps(d))
+    assert json.loads(chamar(app, "/api/v1/convivencia")[2])["ativa"] is True
+    assert "convivencia" not in json.loads(chamar(app, "/api/v1/estado")[2])

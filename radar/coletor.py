@@ -1,6 +1,9 @@
 """Coletor contínuo: um processo só, que roda as fontes na agenda ou a pedido e publica uma geração nova.
 
 - Agenda: incremental a cada 2 h. Na primeira vez (sem nada publicado), coleta logo ao subir.
+- Convivência com a v1 (fase 5, `RADAR_CONVIVENCIA=1`): a cada 10 min, GET condicional do `vulns.json` da v1. Quando
+  ela publica uma coleta nova, a v2 roda uma coleta completa (diárias e lentas inclusive) e compara logo depois
+  (`convivencia.py`), para as duas olharem as fontes no mesmo momento.
 - A pedido: o botão "Atualizar agora" do site cria `pedidos/atualizar.pedido`; o coletor vê em até 30 s e roda só as
   fontes incrementais (sem as diárias, o USN e o Ubuntu por CVE).
 - Uma coleta por vez (flock em `ctl/coleta.trava`).
@@ -21,7 +24,7 @@ import traceback
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from . import banco, config, estado, publicar
+from . import banco, config, convivencia, estado, publicar
 from .fontes import curadoria, debian, dsa, epss, kev, msrc, nacionais, nvd, redhat, ubuntu, ubuntu_cve, usn
 
 INTERVALO = timedelta(hours=2)
@@ -63,6 +66,7 @@ DIARIAS = config.DIARIAS
 LENTAS = config.LENTAS
 INTERVALO_DIARIA = timedelta(hours=20)
 REPETIR_FALHA = timedelta(hours=4)
+CHECAR_V1 = timedelta(minutes=10)
 
 
 class Painel:
@@ -87,7 +91,7 @@ class Painel:
 
 
 class Coletor:
-    def __init__(self, dados: Path | None = None, fontes: dict | None = None):
+    def __init__(self, dados: Path | None = None, fontes: dict | None = None, conviver: bool | None = None):
         base = dados or config.DADOS
         self.fontes_db = base / "src" / "sources.db" if dados else config.FONTES_DB
         self.estado_db = base / "state" / "state.db"
@@ -103,6 +107,11 @@ class Coletor:
         self.pedidos = base / "pedidos"  # a única pasta em que a API escreve
         self.pedidos.mkdir(exist_ok=True)
         self.pedido = self.pedidos / "atualizar.pedido"
+        self.conviver = config.CONVIVENCIA if conviver is None else conviver
+        self.pasta_v1 = self.downloads / "v1"
+        self.pasta_conv = base / "convivencia"
+        self._v1_checado: datetime | None = None
+        self._v1_coletado: str | None = None  # coleta da v1 para a qual a v2 já rodou a coleta completa
 
     # ---------- agenda ----------
     def ultima_inicio(self) -> datetime | None:
@@ -116,10 +125,44 @@ class Coletor:
             return "pedido"
         if not (self.serve / "atual").exists():
             return "inicial"
+        if self._v1_nova():
+            return "convivencia"
         ultima = self.ultima_inicio()
         if ultima is None or _agora() - ultima >= INTERVALO:
             return "agenda"
         return None
+
+    def _v1_nova(self) -> bool:
+        """A v1 publicou uma coleta que ainda não foi comparada? Se a coleta completa da v2 já rodou para ela
+        (a comparação ficou para depois, por exemplo exploradas.json atrasado), só tenta comparar de novo."""
+        agora = _agora()
+        if not self.conviver or (self._v1_checado and agora - self._v1_checado < CHECAR_V1):
+            return False
+        self._v1_checado = agora
+        est = estado.abrir(self.estado_db)
+        try:
+            v1_id = convivencia.nova_coleta_v1(est, self.pasta_v1)
+            if v1_id and v1_id == self._v1_coletado:
+                self._comparar_v1(est)
+                return False
+            return v1_id is not None
+        except Exception as e:  # noqa: BLE001 - a v1 fora do ar não atrapalha a v2
+            log(f"convivência: checagem da v1 falhou: {type(e).__name__}: {e}"[:500])
+            return False
+        finally:
+            est.close()
+
+    def _comparar_v1(self, est) -> None:
+        try:
+            convivencia.executar(est, self._serve_db(), self.downloads, self.pasta_conv, self.pasta_v1,
+                                 estado.fontes(est), log=log)
+        except Exception as e:  # noqa: BLE001
+            log(f"convivência: comparação falhou: {type(e).__name__}: {e}"[:500])
+            traceback.print_exc()
+        self.painel.atualizar(convivencia=convivencia.painel(est))
+
+    def _serve_db(self) -> Path:
+        return (self.serve / os.readlink(self.serve / "atual")) / "serve.db"
 
     def proxima(self) -> datetime:
         ultima = self.ultima_inicio()
@@ -128,6 +171,8 @@ class Coletor:
     def _diaria_vence(self, motivo: str, f: dict | None, agora: datetime) -> bool:
         if motivo == "pedido":
             return False
+        if motivo == "convivencia":
+            return True
         if not f or not f.get("ultimo_ok"):
             tentou = f and f.get("ultima_tentativa")
             return not tentou or agora - datetime.fromisoformat(tentou) >= REPETIR_FALHA
@@ -216,6 +261,9 @@ class Coletor:
                   "publicada": bool(publicada), "segundos": round((fim - inicio).total_seconds())}
         self.painel.atualizar(coletando=None, ultima_coleta=ultima, fontes=estado.fontes(est),
                               proxima=_iso(fim + INTERVALO))
+        if motivo == "convivencia" and (self.serve / "atual").exists():
+            self._v1_coletado = json.loads((self.pasta_v1 / "vulns.json").read_bytes())["coleta"]["id"]
+            self._comparar_v1(est)
         try:
             estado.copiar(est, self.backup)
         except Exception as e:  # noqa: BLE001 - backup não derruba a coleta
@@ -231,6 +279,8 @@ class Coletor:
             est.execute("UPDATE coleta SET motivo = motivo || ' (interrompida)' WHERE fim IS NULL "
                         "AND motivo NOT LIKE '%(interrompida)'")
         self.painel.atualizar(fontes=estado.fontes(est), proxima=_iso(self.proxima()))
+        if self.conviver:
+            self.painel.atualizar(convivencia=convivencia.painel(est))
         est.close()
         parar = threading.Event()
         threading.Thread(target=self.painel.bater, args=(parar,), daemon=True).start()

@@ -14,6 +14,8 @@ MEDICOES = DADOS / "medicoes.jsonl"
 SEGREDOS = Path(os.environ.get("RADAR_SEGREDOS", "/run/secrets"))
 AGENTE = "radar/2 (+https://github.com/edcarllos/radar)"
 BUILD = os.environ.get("RADAR_BUILD", "dev")
+# Fase 5: compara com a v1 (Pages) a cada coleta nova dela. Desligado por padrão (testes); o compose liga.
+CONVIVENCIA = os.environ.get("RADAR_CONVIVENCIA") == "1"
 SITE = os.environ.get("RADAR_SITE", "https://radar.esantos.info").rstrip("/")  # links absolutos (feeds, NOTICE)
 
 

@@ -16,6 +16,7 @@ Rotas
   /api/v1/alertas        alertas nacionais
   /api/v1/estado         estado do coletor (não vai para o cache)
   /api/v1/status         avisos de operação para o vigia do servidor (fonte atrasada, coleta presa)
+  /api/v1/convivencia    fase 5: diff diário com a v1 (últimos resumos e critério da troca)
   /healthz               a API responde e há banco publicado
   /static/<hash>/<arq>   arquivos estáticos, cache de um ano
 """
@@ -591,6 +592,9 @@ class App:
         if caminho == "/api/v1/status":
             av = operacao.avisos(self.estado_coletor())
             return _json({"ok": not av, "avisos": av}, cache="no-store")
+        if caminho == "/api/v1/convivencia":
+            c = self.estado_coletor().get("convivencia")
+            return _json({"ativa": c is not None, **(c or {})}, cache="no-store")
         if caminho in ("/", "/pt", "/en"):
             return _redirecionar("/en/" if caminho == "/en" else "/pt/")
         if self.db.conexao() is None:
@@ -728,6 +732,7 @@ class App:
     def estado(self) -> dict:
         self.db.conexao()  # reabre se uma geração nova foi publicada
         d = self.estado_coletor()
+        d.pop("convivencia", None)  # tem rota própria; o estado fica leve para o botão
         d["atualizar"] = atualizar.situacao(config.PEDIDOS, d)
         d["publicado"] = {"coleta": self.db.meta.get("coleta"), "gerado_em": self.db.meta.get("gerado_em")}
         d["agora"] = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
