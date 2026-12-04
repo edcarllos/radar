@@ -26,7 +26,7 @@ def test_fonte_da_v1_fora_explica_so_a_familia_dela():
         {"fonte": "Microsoft (Security Update Guide)", "estado": "desatualizada", "copia": "2026-11-27T19:12-03:00"},
         {"fonte": "Red Hat (dados de segurança)", "estado": "em dia", "copia": "2026-12-09T09:35-03:00"}]}}
     fora = convivencia.fontes_v1_fora(vulns)
-    assert set(fora) == {"windows"}
+    assert set(fora) == {"kev:windows"}
     rk = {"ws2022": {"exemplos": [{"cve": "CVE-2026-1", "v1": None, "v2": ("c", "KB1", None), "tipo": "so_v2"}]},
           "el9": {"exemplos": [{"cve": "CVE-2026-2", "v1": ("o", "-", None), "v2": ("c", "1", "x"),
                                 "tipo": "estado_ou_versao"}]}}
@@ -38,16 +38,47 @@ def test_fonte_da_v1_fora_explica_so_a_familia_dela():
     assert convivencia.classificar_itens(ri, {}, fora)[0]["explicacao"] is None
 
 
-def test_epss_de_dias_diferentes():
-    v1, v2 = (9.8, "3.1", "nvd", 0.5, None), (9.8, "3.1", "nvd", 0.6, None)
+def test_epss_conferido_no_arquivo_do_dia_anterior():
+    v1, v2 = (9.8, "3.1", "NVD", 0.6022, "high"), (9.8, "3.1", "NVD", 0.66633, "high")
     ri = {"so_v1": [], "so_v2": [], "campos": {"pontuacao": {"exemplos": [{"id": "x", "v1": v1, "v2": v2}]}}}
-    assert convivencia.classificar_itens(ri, {}, {}, ("2026-12-09", "2026-12-08"))[0]["explicacao"]
-    assert convivencia.classificar_itens(ri, {}, {}, ("2026-12-09", "2026-12-09"))[0]["explicacao"] is None
-    outro = (9.1, "3.1", "nvd", 0.6, None)  # a nota também mudou: não é só o EPSS
-    ri["campos"]["pontuacao"]["exemplos"][0]["v2"] = outro
-    assert convivencia.classificar_itens(ri, {}, {}, ("2026-12-09", "2026-12-08"))[0]["explicacao"] is None
-    assert convivencia._epss_dia_v1({"fontes_estado": [
-        {"fonte": "FIRST EPSS", "estado": "em dia", "copia": "2026-12-09T22:04-03:00"}]}) == "2026-12-10"
+    cve_de = {"x": "CVE-2026-90436"}
+    e = convivencia.classificar_itens(ri, {}, {}, cve_de, {"2026-12-02": {"CVE-2026-90436": 0.6022}})[0]
+    assert "2026-12-02" in e["explicacao"]
+    # valor que não bate com o arquivo do outro dia: fica sem explicação
+    assert convivencia.classificar_itens(ri, {}, {}, cve_de, {"2026-12-02": {"CVE-2026-90436": 0.5}})[0][
+        "explicacao"] is None
+    ri["campos"]["pontuacao"]["exemplos"][0]["v2"] = (9.1, *v2[1:])  # a nota também mudou: não é só o EPSS
+    assert convivencia.classificar_itens(ri, {}, {}, cve_de, {"2026-12-02": {"CVE-2026-90436": 0.6022}})[0][
+        "explicacao"] is None
+
+
+def test_prioridade_so_na_v1_por_cache_antigo():
+    v1, v2 = (7.5, "3.1", "NVD", 0.01, "medium"), (7.5, "3.1", "NVD", 0.01, None)
+    ri = {"so_v1": [], "so_v2": [], "campos": {"pontuacao": {"exemplos": [{"id": "nvd-x", "v1": v1, "v2": v2}]}}}
+    cves = {"nvd-x": ["CVE-2026-1", "CVE-2026-2"]}
+    e = convivencia.classificar_itens(ri, {}, {}, {}, {}, cves, {"CVE-2026-9"})[0]["explicacao"]
+    assert e and "cache" in e
+    # CVE na lista (a v2 deveria ter a prioridade): fica sem explicação, mesmo com a v1 marcando falha na Ubuntu
+    fora = convivencia.fontes_v1_fora({"coleta": {"fontes_estado": [
+        {"fonte": "Ubuntu (páginas de CVE)", "estado": "falhou nesta coleta"}]}})
+    assert fora == {"itens:ubuntu": "Ubuntu (páginas de CVE) (falhou nesta coleta)"}  # o KEV da v1 não usa as páginas
+    assert convivencia.classificar_itens(ri, {}, fora, {}, {}, cves, {"CVE-2026-2"})[0]["explicacao"] is None
+    assert convivencia.classificar_itens(ri, {}, {}, {}, {}, cves, None)[0]["explicacao"] is None
+
+
+def test_epss_do_dia_le_so_os_pedidos(tmp_path, monkeypatch):
+    import gzip
+
+    from radar import rede
+
+    def baixar(_url, destino, **_k):
+        with gzip.open(destino, "wt") as f:
+            f.write("#model_version:v2026.06.15,score_date:2026-12-02T12:00:00Z\ncve,epss,percentile\n"
+                    "CVE-2026-1,0.5,0.9\nCVE-2026-2,0.1,0.2\n")
+        return True
+
+    monkeypatch.setattr(rede, "baixar", baixar)
+    assert convivencia.epss_do_dia("2026-12-02", {"CVE-2026-1"}, tmp_path) == {"CVE-2026-1": 0.5}
 
 
 # ---------------------------------------------------------------- critério
@@ -80,8 +111,8 @@ def _v1_igual(tmp_path):
     con.close()
     dia = AGORA.date().isoformat()
     vulns = {"coleta": {"id": f"{dia}T09:36-03:00", "data": dia, "kev_versao": "2026.12.09",
-                        "fontes_estado": [{"fonte": "FIRST EPSS", "estado": "em dia",
-                                           "copia": f"{dia}T09:04-03:00"}]}, "itens": itens}
+                        "fontes_estado": [{"fonte": "Ubuntu (páginas de CVE)", "estado": "falhou nesta coleta",
+                                           "copia": None}]}, "itens": itens}
     exploradas = {"gerado_em": vulns["coleta"]["id"], "itens": [{"cve": c, "so": so.get(c, {})} for c in kev_ids]}
     return serve, vulns, exploradas
 
