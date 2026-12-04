@@ -316,3 +316,22 @@ def test_feeds_atom(app, monkeypatch):
     assert e.find("a:link", ns).get("href") == "https://radar.exemplo/en/item/openssl-2026-01"
     assert "Radar suggestion" in e.find("a:summary", ns).text
     assert chamar(app, "/pt/feeds/nada.atom")[0] == 404
+
+
+def test_relatorio_e_exploradas(app):
+    from datetime import date
+    mes = date.today().strftime("%Y-%m")
+    s, _, corpo = chamar(app, "/pt/relatorio")
+    assert s == 200 and f"/pt/relatorio/{mes}" in corpo.decode() and "/pt/relatorio/2026-11" in corpo.decode()
+    s, _, corpo = chamar(app, f"/pt/relatorio/{mes}")
+    assert s == 200 and "parciais" in corpo.decode()
+    d = json.loads(chamar(app, f"/api/v1/relatorio/{mes}")[2])
+    assert d["parcial"] and d["mes"] == mes and "distros" in d
+    assert chamar(app, "/pt/relatorio/1999-01")[0] == 404 and chamar(app, "/pt/relatorio/2026-13")[0] == 404
+    s, _, corpo = chamar(app, "/pt/exploradas")
+    html = corpo.decode()
+    assert s == 200 and "CVE-2024-0001" in html and "estado-c" in html
+    assert "CVE-2024-0001" in chamar(app, "/en/exploradas", "familia=debian")[2].decode()
+    assert chamar(app, "/pt/exploradas", "pagina=1")[0] == 400  # a página 1 é a URL sem parâmetro
+    assert chamar(app, "/pt/exploradas", "pagina=5")[0] == 404
+    assert chamar(app, "/pt/exploradas", "familia=bsd")[0] == 400

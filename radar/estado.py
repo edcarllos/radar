@@ -93,3 +93,12 @@ def semear_itens(con, vulns: dict) -> int:
                              (it["id"], it["coletado_em"], it.get("atualizado_em") or it["coletado_em"],
                               it.get("revisao") or "", json.dumps(it.get("cves") or []))).rowcount
     return n
+
+
+def gravar_relatorios(con, novos: dict) -> None:
+    """Congela os meses fechados: um mês gravado aqui não é recalculado (URL permanente, mesmo conteúdo)."""
+    from . import relatorio
+    con.executescript(relatorio.ESQUEMA_ESTADO)
+    with banco.transacao(con):
+        con.executemany("INSERT OR IGNORE INTO relatorio VALUES(?,?,?)",
+                        [(m, d["gerado_em"], json.dumps(d, ensure_ascii=False)) for m, d in novos.items()])

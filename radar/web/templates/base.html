@@ -26,6 +26,7 @@
       <a href="/{{ lingua }}/"{% if caminho == '/' ~ lingua ~ '/' %} aria-current="page"{% endif %}>{{ t('nav.inicio') }}</a>
       <a href="/{{ lingua }}/itens"{% if caminho.startswith('/' ~ lingua ~ '/item') %} aria-current="page"{% endif %}>{{ t('nav.itens') }}</a>
       <a href="/{{ lingua }}/cves"{% if caminho.startswith('/' ~ lingua ~ '/cve') %} aria-current="page"{% endif %}>{{ t('nav.cves') }}</a>
+      <a href="/{{ lingua }}/exploradas"{% if caminho.endswith('/exploradas') %} aria-current="page"{% endif %}>{{ t('nav.exploradas') }}</a>
       <a href="/{{ lingua }}/alertas"{% if caminho.endswith('/alertas') %} aria-current="page"{% endif %}>{{ t('nav.alertas') }}</a>
       <a href="/{{ lingua }}/fontes"{% if caminho.endswith('/fontes') %} aria-current="page"{% endif %}>{{ t('nav.fontes') }}</a>
       <a href="/{{ lingua }}/sobre"{% if caminho.endswith('/sobre') %} aria-current="page"{% endif %}>{{ t('nav.sobre') }}</a>
@@ -49,7 +50,7 @@
 </main>
 <footer class="rodape faixa">
   <p>{{ t('rodape.fontes') }} {{ t('rodape.prazos') }} {{ t('rodape.privacidade') }}</p>
-  <nav aria-label="{{ t('rodape.links') }}" class="rodape-links"><a href="/{{ lingua }}/sobre">{{ t('nav.sobre') }}</a> · <a href="/{{ lingua }}/privacidade">{{ t('privacidade.titulo') }}</a> · <a href="/{{ lingua }}/conformidade">{{ t('conformidade.titulo') }}</a> · <a href="/{{ lingua }}/api">{{ t('api.titulo') }}</a></nav>
+  <nav aria-label="{{ t('rodape.links') }}" class="rodape-links"><a href="/{{ lingua }}/relatorio">{{ t('relatorio.titulo') }}</a> · <a href="/{{ lingua }}/sobre">{{ t('nav.sobre') }}</a> · <a href="/{{ lingua }}/privacidade">{{ t('privacidade.titulo') }}</a> · <a href="/{{ lingua }}/conformidade">{{ t('conformidade.titulo') }}</a> · <a href="/{{ lingua }}/api">{{ t('api.titulo') }}</a></nav>
   <p><a href="https://github.com/edcarllos/radar" rel="noopener">{{ t('rodape.codigo') }}</a> · <span lang="en">{{ t('aviso.nvd') }}</span></p>
 </footer>
 </body>

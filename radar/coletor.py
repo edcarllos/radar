@@ -201,6 +201,7 @@ class Coletor:
                 with banco.transacao(src):
                     src.execute("DELETE FROM alterado")  # nada mais grava nas fontes durante a coleta (trava)
                 estado.gravar_itens(est, publicada.pop("itens_estado", {}))
+                estado.gravar_relatorios(est, publicada.pop("relatorios_novos", {}))
                 log(f"geração {publicada['geracao']} publicada em {publicada['segundos_total']} s")
             except Exception as e:  # noqa: BLE001 - mantém a geração anterior no ar
                 resultado["publicacao"] = {"erro": f"{type(e).__name__}: {e}"[:500]}

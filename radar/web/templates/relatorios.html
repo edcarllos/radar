@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block titulo %}{{ t('relatorio.titulo') }} · {{ t('site.nome') }}{% endblock %}
+{% block conteudo %}
+<h1>{{ t('relatorio.titulo') }}</h1>
+<p class="sutil">{{ t('relatorio.desc') }}</p>
+<ul class="lista-meses">
+{% for m in meses %}
+  <li><a href="/{{ lingua }}/relatorio/{{ m.mes }}">{{ m.mes }}</a>{% if m.parcial %} <span class="selo">{{ t('relatorio.parcial') }}</span>{% endif %}</li>
+{% else %}
+  <li class="sutil">{{ t('lista.vazia') }}</li>
+{% endfor %}
+</ul>
+{% endblock %}
