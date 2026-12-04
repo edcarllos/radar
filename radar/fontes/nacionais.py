@@ -213,11 +213,14 @@ def _pode_tentar(con, url: str, agora: dt.datetime) -> bool:
     return agora - dt.datetime.fromisoformat(r[0].split()[0]) >= RELER
 
 
-def _reler_cais(assinatura: str, obtido: str, agora: dt.datetime) -> bool:
+def _reler_cais(assinatura: str, obtido: str, agora: dt.datetime, titulo: str = "") -> bool:
     """Alerta do CAIS já lido que vale ler de novo, uma vez por dia: assinatura que não conferiu (pode ter sido falha
-    passageira) ou arquivo sem o texto (o título da lista pode mudar)."""
+    passageira) ou arquivo sem o texto (o título da lista pode mudar). Título que ainda é o nome do arquivo foi gravado
+    pela leitura antiga (antes do "sem-texto") e é relido na hora; a leitura atual nunca grava título com ".txt"."""
     if assinatura not in ("falha", "sem-texto"):
         return False
+    if re.search(r"\.txt$", titulo or "", re.I):
+        return True
     try:
         return agora - dt.datetime.fromisoformat(obtido) >= RELER
     except (TypeError, ValueError):
@@ -281,7 +284,7 @@ def _cais(con, agora: dt.datetime, pausa: float) -> dict:
     assinaturas: dict[str, int] = {}
     for u in links:
         r = con.execute("SELECT titulo, assinatura, obtido FROM alerta WHERE url=?", (u,)).fetchone()
-        if (r and r[0] and not _reler_cais(r[1], r[2], agora)) or not _pode_tentar(con, u, agora):
+        if (r and r[0] and not _reler_cais(r[1], r[2], agora, r[0])) or not _pode_tentar(con, u, agora):
             continue
         try:
             dados = rede.obter(u, tentativas=2, timeout=60)

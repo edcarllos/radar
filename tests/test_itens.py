@@ -96,6 +96,10 @@ def test_cais_relido_uma_vez_por_dia():
     assert nacionais._reler_cais("falha", ontem, agora) and nacionais._reler_cais("sem-texto", ontem, agora)
     assert not nacionais._reler_cais("falha", hoje, agora) and not nacionais._reler_cais("ok", ontem, agora)
     assert not nacionais._reler_cais("falha", "-", agora) and not nacionais._reler_cais("sem-texto", None, agora)
+    # gravado pela leitura antiga com o nome do arquivo: relê sem esperar o dia
+    assert nacionais._reler_cais("falha", hoje, agora, "CAIS-Alerta 26_11_2026_ Vulnerabilidade X.txt")
+    assert not nacionais._reler_cais("ok", hoje, agora, "CAIS-Alerta 26_11_2026_ Vulnerabilidade X.txt")
+    assert not nacionais._reler_cais("sem-texto", hoje, agora, "Vulnerabilidade CVE-2026-0001 no Navegador")
 
 
 def test_cais_coleta_corrige_alerta_gravado_com_o_nome_do_arquivo(tmp_path, monkeypatch):
@@ -107,7 +111,7 @@ def test_cais_coleta_corrige_alerta_gravado_com_o_nome_do_arquivo(tmp_path, monk
     with banco.transacao(con):  # como a coleta antiga gravou: nome do arquivo, sem CVE, "falha"
         nacionais._gravar(con, {"url": U_SEM, "fonte": "CAIS/RNP", "data": "2026-11-26", "cves": [],
                                 "titulo": "Vulnerabilidade crítica CVE-2026-0001 no Navegador.txt"}, "falha",
-                          "2026-11-26T12:00:00+00:00")
+                          "2026-12-04T11:00:00+00:00")  # lido há 1 h: só o título com ".txt" faz reler
     pedidos = []
 
     def obter(u, **_):
