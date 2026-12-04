@@ -43,12 +43,13 @@ Job `navegador` na CI (Chrome do runner, Playwright 1.65.2 com hashes, axe-core 
 
 ## Antes de publicar (portão)
 
+Feito: impressão digital da chave do CAIS (`E8A1 B0C9 FE03 5C07 99B0 CCFA E33A 7507 5B08 030A`) confirmada por você em 04/12/2026.
+
 Dependem de você:
 
-1. Confirmar a impressão digital da chave do CAIS (`E8A1 B0C9 FE03 5C07 99B0 CCFA E33A 7507 5B08 030A`).
-2. Ligar o relato privado de vulnerabilidades no repositório (`SECURITY.md` e `security.txt` apontam para ele; hoje está desligado).
-3. Rota `radar.esantos.info` no túnel central e o DNS.
-4. Cloudflare (o token `oci-arm-publicar` só cobre Tunnel e DNS): conferir o Bot Fight Mode antes (vale para a zona inteira, inclusive o Mobilog); desligar Web Analytics/RUM, Email Obfuscation e Rocket Loader; regra de cache para o host; regra de limite de taxa.
-5. Mudar para app do `srv` (`~/apps/radar-v2`, `app.conf` com saúde e backup do `state.db`) e a checagem opcional `STATUS=` no vigia compartilhado.
+1. Ligar o relato privado de vulnerabilidades no repositório (`SECURITY.md` e `security.txt` apontam para ele; hoje está desligado).
+2. Rota `radar.esantos.info` no túnel central e o DNS.
+3. Cloudflare (o token `oci-arm-publicar` só cobre Tunnel e DNS): conferir o Bot Fight Mode antes (vale para a zona inteira, inclusive o Mobilog); desligar Web Analytics/RUM, Email Obfuscation e Rocket Loader; regra de cache para o host; regra de limite de taxa.
+4. Mudar para app do `srv` (`~/apps/radar-v2`, `app.conf` com saúde e backup do `state.db`) e a checagem opcional `STATUS=` no vigia compartilhado.
 
 Depois disso: conferir pelo endereço público que não há `Set-Cookie` nem requisição a terceiros e que a segunda chamada vem do cache da Cloudflare.
