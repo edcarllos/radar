@@ -10,6 +10,9 @@
 <link rel="stylesheet" href="{{ estatico('radar.css') }}">
 <link rel="alternate" hreflang="pt-BR" href="/pt{{ caminho[3:] }}">
 <link rel="alternate" hreflang="en" href="/en{{ caminho[3:] }}">
+<link rel="alternate" type="application/atom+xml" title="{{ t('nav.itens') }}" href="/{{ lingua }}/feeds/itens.atom">
+<link rel="alternate" type="application/atom+xml" title="{{ t('inicio.kev') }}" href="/{{ lingua }}/feeds/kev.atom">
+<link rel="alternate" type="application/atom+xml" title="{{ t('alertas.titulo') }}" href="/{{ lingua }}/feeds/alertas.atom">
 <link rel="icon" href="{{ estatico('icone.svg') }}" type="image/svg+xml">
 <script src="{{ estatico('tema.js') }}"></script>
 <script src="{{ estatico('radar.js') }}" defer></script>

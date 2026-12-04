@@ -282,3 +282,37 @@ def test_paginas_em_ingles(app):
     assert s == 200 and "Update now" in corpo.decode() and "Atualizar agora" not in corpo.decode()
     s, cab, corpo = chamar(app, "/.well-known/security.txt")
     assert s == 200 and corpo.startswith(b"Contact: https://github.com/edcarllos/radar/security")
+
+
+def test_downloads(app):
+    import csv
+    import gzip
+    s, cab, corpo = chamar(app, "/downloads/cves.csv.gz")
+    assert s == 200 and cab["content-type"] == "application/gzip" and int(cab["content-length"]) == len(corpo)
+    linhas = list(csv.reader(io.StringIO(gzip.decompress(corpo).decode())))
+    assert linhas[0][:3] == ["cve", "publicado", "status"] and len(linhas) == 121
+    kev = list(csv.reader(io.StringIO(chamar(app, "/downloads/kev-distros.csv")[2].decode())))
+    assert kev[1][:4] == ["CVE-2024-0001", kev[1][1], "deb12", "c"]
+    itens = json.loads(chamar(app, "/downloads/itens.json")[2])["itens"]
+    assert itens[0]["id"] == "openssl-2026-01" and "revisao" not in itens[0]
+    assert b"not endorsed or certified by the NVD" in chamar(app, "/downloads/NOTICE.txt")[2]
+    assert chamar(app, "/downloads/../serve.db")[0] == 404 and chamar(app, "/downloads/x.csv")[0] == 404
+    assert chamar(app, "/downloads/cves.csv.gz", metodo="HEAD")[2] == b""
+
+
+def test_feeds_atom(app, monkeypatch):
+    import xml.etree.ElementTree as ET
+    monkeypatch.setattr(config, "SITE", "https://radar.exemplo")
+    ns = {"a": "http://www.w3.org/2005/Atom"}
+    for nome in ("itens", "kev", "alertas"):
+        s, cab, corpo = chamar(app, f"/pt/feeds/{nome}.atom", host="outro.host")
+        assert s == 200 and cab["content-type"].startswith("application/atom+xml")
+        raiz = ET.fromstring(corpo)
+        entradas = raiz.findall("a:entry", ns)
+        assert entradas, nome
+        assert "outro.host" not in corpo.decode()  # links nunca vêm do Host
+    raiz = ET.fromstring(chamar(app, "/en/feeds/itens.atom")[2])
+    e = raiz.find("a:entry", ns)
+    assert e.find("a:link", ns).get("href") == "https://radar.exemplo/en/item/openssl-2026-01"
+    assert "Radar suggestion" in e.find("a:summary", ns).text
+    assert chamar(app, "/pt/feeds/nada.atom")[0] == 404

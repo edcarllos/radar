@@ -35,7 +35,7 @@ from urllib.parse import parse_qsl, quote, urlencode
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from .. import config, cve, distros
-from . import atualizar, consultas, textos
+from . import atualizar, consultas, feeds, textos
 
 AQUI = Path(__file__).parent
 ESTATICOS = AQUI / "static"
@@ -127,8 +127,8 @@ class Banco:
 
 class Resposta:
     def __init__(self, status: str, corpo: bytes = b"", tipo: str = "text/html; charset=utf-8",
-                 cabecalhos: list | None = None, cache: str | None = None):
-        self.status, self.corpo, self.tipo = status, corpo, tipo
+                 cabecalhos: list | None = None, cache: str | None = None, arquivo: Path | None = None):
+        self.status, self.corpo, self.tipo, self.arquivo = status, corpo, tipo, arquivo
         self.cabecalhos = list(cabecalhos or [])
         self.cache = cache
 
@@ -456,6 +456,17 @@ def saude_fontes(estado: dict) -> list[dict]:
     return out
 
 
+def _pedacos(arq: Path, tamanho: int = 256 * 1024):
+    with open(arq, "rb") as f:
+        while bloco := f.read(tamanho):
+            yield bloco
+
+
+TIPOS_DOWNLOAD = {"cves.csv.gz": "application/gzip", "kev-distros.csv": "text/csv; charset=utf-8",
+                  "itens.json": "application/json; charset=utf-8", "alertas.json": "application/json; charset=utf-8",
+                  "NOTICE.txt": "text/plain; charset=utf-8"}
+
+
 # ---------- aplicação ----------
 class App:
     def __init__(self):
@@ -488,6 +499,10 @@ class App:
             if environ.get("HTTP_IF_NONE_MATCH") == etag:
                 start_response("304 Not Modified", [c for c in cab if c[0] != "Content-Type"])
                 return [b""]
+        if r.arquivo is not None:  # download grande: em pedaços, sem carregar na memória
+            cab.append(("Content-Length", str(r.arquivo.stat().st_size)))
+            start_response(r.status, cab)
+            return [] if environ.get("REQUEST_METHOD") == "HEAD" else _pedacos(r.arquivo)
         corpo = b"" if environ.get("REQUEST_METHOD") == "HEAD" else r.corpo
         cab.append(("Content-Length", str(len(corpo))))
         start_response(r.status, cab)
@@ -537,6 +552,8 @@ class App:
             return _redirecionar("/en/" if caminho == "/en" else "/pt/")
         if self.db.conexao() is None:
             return self.erro(environ, "503 Service Unavailable", "erro.sem_dados")
+        if caminho.startswith("/downloads/"):
+            return self.download(caminho[11:])
         if caminho == "/api/v1/cves":
             f = consultas.ler(qs, api=True)
             if f.canonica != qs:
@@ -603,6 +620,9 @@ class App:
         if resto == "/fontes":
             return self.pagina("fontes.html", lingua, caminho, cache="public, max-age=60, s-maxage=60",
                                fontes=saude_fontes(est := self.estado()), coletor=est)
+        if resto.startswith("/feeds/") and resto.endswith(".atom") and resto[7:-5] in feeds.FEEDS:
+            corpo = feeds.gerar(resto[7:-5], self.db, textos.Textos(lingua), lingua, config.SITE)
+            return Resposta("200 OK", corpo, "application/atom+xml; charset=utf-8", cache=CACHE_PUBLICO)
         if resto in ("/sobre", "/privacidade", "/api", "/conformidade"):
             return self.pagina("texto.html", lingua, caminho, pagina=resto[1:])
         return self.erro(environ, "404 Not Found", "erro.nao_encontrado")
@@ -649,6 +669,14 @@ class App:
         d["publicado"] = {"coleta": self.db.meta.get("coleta"), "gerado_em": self.db.meta.get("gerado_em")}
         d["agora"] = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
         return d
+
+    def download(self, nome: str) -> Resposta:
+        atual = config.serve_atual()
+        arq = atual.parent / "downloads" / nome if atual and nome in TIPOS_DOWNLOAD else None
+        if arq is None or not arq.is_file():
+            return Resposta("404 Not Found", b"", "text/plain", cache="no-store")
+        cab = [("Content-Disposition", f'attachment; filename="{nome}"')] if nome != "NOTICE.txt" else []
+        return Resposta("200 OK", tipo=TIPOS_DOWNLOAD[nome], cabecalhos=cab, cache=CACHE_PUBLICO, arquivo=arq)
 
     def estatico(self, caminho: str) -> Resposta:
         partes = caminho.split("/")

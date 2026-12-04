@@ -14,7 +14,7 @@ from compression import zstd
 from datetime import date
 from pathlib import Path
 
-from . import banco, correcoes, estado, itens
+from . import banco, correcoes, downloads, estado, itens
 from .fontes import curadoria
 
 ORDEM_EXPL = {"none": 0, "poc": 1, "active": 2}
@@ -324,6 +324,7 @@ def publicar(serve_dir: Path, fontes_db: Path, estado_db: Path | None, coleta: i
     n, pasta = _nova_geracao(serve_dir)
     try:
         r = montar(pasta / "serve.db", fontes_db, estado_db, coleta, log)
+        r["downloads"] = downloads.gerar(pasta / "serve.db", pasta / "downloads")
     except BaseException:
         shutil.rmtree(pasta, ignore_errors=True)
         raise
