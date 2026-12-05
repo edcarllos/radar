@@ -155,16 +155,27 @@ def id_cve(q: str) -> str | None:
     return q if cve.valido(q) else None
 
 
-def _where(f: Filtro) -> tuple[list[str], list]:
-    where, args, _ = _condicoes(f)
+def _where(f: Filtro, varrer: bool = False, indices: frozenset | None = None) -> tuple[list[str], list]:
+    where, args, _ = _condicoes(f, varrer, indices)
     return where, args
 
 
-def _condicoes(f: Filtro) -> tuple[list[str], list, list[tuple[str, list]]]:
-    """Condições do WHERE, argumentos e as subconsultas de conjunto (cada uma também está no WHERE)."""
+def _condicoes(f: Filtro, varrer: bool = False, indices: frozenset | None = None
+               ) -> tuple[list[str], list, list[tuple[str, list]]]:
+    """Condições do WHERE, argumentos e as subconsultas de conjunto (cada uma também está no WHERE).
+    Com `varrer`, o conjunto também leva o "+": senão o SQLite usa o índice forçado num skip-scan por
+    `cve` (medido: CWE-79 por CVSS ficava mais lento), em vez de percorrê-lo na ordem.
+    `indices`: os índices da geração aberta (None = todos). Numa geração anterior a cve_decisao e
+    cve_ransomware, partir da coluna seria varrer a tabela (medido: 105 → 405 ms), então o conjunto continua
+    sendo o ponto de partida."""
     where, args, conjuntos = [], [], []
-    desviar = bool(f.get("kev") or f.get("ransomware") or f.get("ordem") == "kev"
-                   or f.get("decisao") in DECISOES_POUCAS)
+
+    def tem(indice: str) -> bool:
+        return indices is None or indice in indices
+
+    desviar = bool(varrer or f.get("kev") or f.get("ordem") == "kev"
+                   or (f.get("ransomware") and tem("cve_ransomware"))
+                   or (f.get("decisao") in DECISOES_POUCAS and tem("cve_decisao")))
 
     def conjunto(sub: str, a: list) -> None:
         where.append(f"{'+' if desviar else ''}c.cve IN ({sub})")
@@ -225,10 +236,10 @@ def so_conjuntos(f: Filtro) -> bool:
     return bool(chaves) and chaves <= CONJUNTOS
 
 
-def sql_lista(f: Filtro, limite: int, varrer: bool = False) -> tuple[str, list]:
+def sql_lista(f: Filtro, limite: int, varrer: bool = False, indices: frozenset | None = None) -> tuple[str, list]:
     """`varrer`: percorre o índice da ordem (só os que existem desde a primeira geração: nunca um índice novo,
     porque a API nova pode abrir uma geração antiga até a próxima publicação)."""
-    where, args = _where(f)
+    where, args = _where(f, varrer, indices)
     col, _, tipo, indice = ORDENS[f.get("ordem")]
     if f.get("depois"):
         valor, num = f.get("depois").rsplit("~", 1)
@@ -245,20 +256,22 @@ def sql_lista(f: Filtro, limite: int, varrer: bool = False) -> tuple[str, list]:
 
 
 def sql_estimativa(f: Filtro, rejeitados: int) -> tuple[str, list, int] | None:
-    """Atalho da contagem com um só filtro de conjunto e nada mais: se o conjunto tem mais de
+    """Atalho da contagem com um só filtro de conjunto (busca, produto ou CWE) e nada mais: se o conjunto tem mais de
     LIMITE_CONTAGEM + (CVEs rejeitados) membros, pelo menos LIMITE_CONTAGEM + 1 não são rejeitados e o total é
     "10.000+" sem buscar linha nenhuma. Devolve (sql, args, teto) ou None quando o atalho não vale."""
     _, _, conjuntos = _condicoes(f)
     _, cond, _, _ = ORDENS[f.get("ordem")]
-    if len(conjuntos) != 1 or cond or not so_conjuntos(f) or f.get("situacao") and not f.get("distro"):
+    # distro fica de fora: cve_distro tem CVEs que não estão na NVD (centenas por versão), e o conjunto
+    # contaria membros que a lista nunca mostra. Busca, produto e CWE saem da própria tabela de CVEs.
+    if len(conjuntos) != 1 or cond or not so_conjuntos(f) or f.get("distro") or f.get("situacao"):
         return None
     sub, args = conjuntos[0]
     teto = LIMITE_CONTAGEM + 1 + (0 if f.get("rejeitados") else rejeitados)
     return f"SELECT count(*) FROM ({sub} LIMIT {teto})", list(args), teto
 
 
-def sql_contagem(f: Filtro) -> tuple[str, list]:
-    where, args = _where(f)
+def sql_contagem(f: Filtro, indices: frozenset | None = None) -> tuple[str, list]:
+    where, args = _where(f, indices=indices)
     sql = ("SELECT count(*) FROM (SELECT 1 FROM cve c" + (" WHERE " + " AND ".join(where) if where else "")
            + f" LIMIT {LIMITE_CONTAGEM + 1})")
     return sql, args

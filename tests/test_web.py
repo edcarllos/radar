@@ -494,13 +494,20 @@ def test_atalho_da_contagem_so_com_um_conjunto():
     from radar.web import consultas
     assert consultas.sql_estimativa(consultas.ler("cwe=CWE-79"), 10)[2] == consultas.LIMITE_CONTAGEM + 11
     assert consultas.sql_estimativa(consultas.ler("cwe=CWE-79&rejeitados=1"), 10)[2] == consultas.LIMITE_CONTAGEM + 1
-    for qs in ("cwe=CWE-79&kev=1", "cwe=CWE-79&q=x", "ordem=epss&q=x", "situacao=corrigido", "kev=1", ""):
+    for qs in ("cwe=CWE-79&kev=1", "cwe=CWE-79&q=x", "ordem=epss&q=x", "situacao=corrigido", "kev=1", "",
+               "distro=deb12", "distro=deb12&situacao=corrigido"):
         assert consultas.sql_estimativa(consultas.ler(qs), 10) is None, qs
     assert consultas.so_conjuntos(consultas.ler("distro=deb12&ordem=recentes&q=x"))
     assert not consultas.so_conjuntos(consultas.ler("decisao=agir_agora&q=x"))
-    assert "INDEXED BY cve_pub" in consultas.sql_lista(consultas.ler("ordem=recentes&q=x"), 10, varrer=True)[0]
+    sql = consultas.sql_lista(consultas.ler("ordem=recentes&q=x"), 10, varrer=True)[0]
+    assert "INDEXED BY cve_pub" in sql and "+c.cve IN" in sql  # percorre o índice na ordem, sem skip-scan
     # conjunto junto de uma coluna com poucas linhas: o índice da coluna é o ponto de partida
     assert "+c.cve IN" in consultas.sql_lista(consultas.ler("cwe=CWE-79&kev=1"), 10)[0]
     assert "+c.cve IN" in consultas.sql_lista(consultas.ler("decisao=agir_agora&distro=u2404"), 10)[0]
     assert "+c.cve IN" not in consultas.sql_lista(consultas.ler("decisao=acompanhar&distro=u2404"), 10)[0]
     assert "+c.cve IN" not in consultas.sql_lista(consultas.ler("cwe=CWE-79"), 10)[0]
+    # geração anterior aos índices novos: o conjunto continua sendo o ponto de partida
+    velha = frozenset({"cve_prio", "cve_pub", "cve_epss", "cve_cvss", "cve_kev"})
+    assert "+c.cve IN" not in consultas.sql_lista(consultas.ler("decisao=agir_agora&distro=u2404"), 10, indices=velha)[0]
+    assert "+c.cve IN" not in consultas.sql_contagem(consultas.ler("distro=u2404&ransomware=1"), velha)[0]
+    assert "+c.cve IN" in consultas.sql_lista(consultas.ler("cwe=CWE-79&kev=1"), 10, indices=velha)[0]

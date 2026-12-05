@@ -25,6 +25,11 @@ FILTROS = [
     "produto=linux%3Alinux_kernel", "produto=apache%3Ahttp_server",
     "distro=u2404", "distro=deb12&situacao=sem_correcao", "distro=u2404&decisao=agir_agora", "distro=ws2025",
     "distro=deb12&ordem=cvss&q=linux", "cwe=CWE-79&rejeitados=1",
+    # um conjunto grande de cada tipo nas outras ordens (cada uma percorre o próprio índice)
+    "ordem=recentes&q=remote+code+execution", "ordem=epss&q=sql+injection", "ordem=cvss&q=remote+code+execution",
+    "ordem=recentes&produto=linux%3Alinux_kernel", "ordem=cvss&produto=linux%3Alinux_kernel",
+    "cwe=CWE-79&ordem=cvss", "cwe=CWE-79&ordem=epss", "distro=u2404&ordem=recentes", "distro=u2404&ordem=cvss",
+    "distro=u2404&ordem=epss", "ordem=kev&q=windows",
 ]
 
 
