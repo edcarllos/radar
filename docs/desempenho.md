@@ -150,6 +150,8 @@ O mesmo `resultados_nvd` roda em toda coleta, em `cves_curados` (fonte `ubuntu_c
 | `cves_curados` (coleta `ubuntu_cve`), mediana de 5 | 7,5 s | 5,0 s (−33%) |
 | Pico de memória em `cves_curados` | 986 MB | 319 MB (−68%) |
 
+Com os dois PRs juntos, pelo `montar` real e com os índices do PR 1, a publicação levou 99,3 s, o `serve.db` ficou com 1.415 MB e o pico de memória em 538 MB. A conferência com a publicação antiga deu **idênticas**.
+
 **Corretude:**
 
 - `ferramentas/conferir_publicacao.py` comparou as duas publicações, todas as tabelas (inclusive as internas do FTS) e os 5 downloads: **idênticas**.
