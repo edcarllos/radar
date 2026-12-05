@@ -294,17 +294,22 @@ def correcao(db: Banco, n: int, cve_id: str) -> list[dict]:
 
 
 def lista(db: Banco, f: consultas.Filtro, limite: int) -> dict:
-    sql, args = consultas.sql_lista(f, limite)
-    linhas = [dict(x) for x in db.consultar(sql, args)]
-    proxima = consultas.cursor_de(linhas[limite - 1]) if len(linhas) > limite else None
-    linhas = linhas[:limite]
     if f.p.keys() - {"depois", "limite"}:
-        sql_c, args_c = consultas.sql_contagem(f)
-        total = db.consultar(sql_c, args_c)[0][0]
+        est = consultas.sql_estimativa(f, db.contagem.get("rejeitados", 0))
+        if est and db.consultar(est[0], est[1])[0][0] >= est[2]:
+            total = consultas.LIMITE_CONTAGEM + 1
+        else:
+            sql_c, args_c = consultas.sql_contagem(f)
+            total = db.consultar(sql_c, args_c)[0][0]
         exato = total <= consultas.LIMITE_CONTAGEM
     else:  # sem filtro: o total exato vem pronto da publicação
         total = db.contagem.get("cves", 0) - db.contagem.get("rejeitados", 0)
         exato = True
+    # a contagem vem antes: com muitos resultados, percorrer o índice da ordem é mais rápido (ver consultas)
+    sql, args = consultas.sql_lista(f, limite, varrer=consultas.so_conjuntos(f) and total >= consultas.VARRER_MIN)
+    linhas = [dict(x) for x in db.consultar(sql, args)]
+    proxima = consultas.cursor_de(linhas[limite - 1]) if len(linhas) > limite else None
+    linhas = linhas[:limite]
     for x in linhas:
         x.pop("chave", None)
         x["id"] = cve.para_id(x.pop("cve"))
