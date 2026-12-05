@@ -247,3 +247,22 @@ def test_montar(fontes):
                                                                   "cves": ["CVE-2026-0010"]}]
     assert itens.cves_curados(d) == ["CVE-2026-0001", "CVE-2026-0002", "CVE-2026-0003"]
 
+
+
+def test_campos_da_janela_casam_como_antes():
+    """Os critérios CPE já separados (janela da NVD) casam exatamente como `_casa_cpe` sobre o texto."""
+    import itertools
+    from compression import zstd as z
+    crit = ["cpe:2.3:a:moodle:moodle:*:*:*:*:*:*:*:*", "cpe:2.3:o:linux:linux_kernel:6.1:*:*:*:*:*:*:*",
+            "cpe:2.3:h:cisco:asa", "malformado:a:b"]
+    reg = {"id": "CVE-2026-0001", "descriptions": [{"lang": "en", "value": "Moodle XSS"}],
+           "configurations": [{"nodes": [{"cpeMatch": [{"criteria": x, "vulnerable": i % 2 == 0}
+                                                       for i, x in enumerate(crit)]}]}]}
+    e = itens._campos_nvd(z.compress(json.dumps(reg).encode()))
+    assert e.valido and e.desc_min == "moodle xss" and e.registro() == reg
+    consultas = ["cpe:2.3:a:moodle:moodle", "cpe:2.3:*:moodle", "cpe:2.3:o:linux", "cpe:2.3:a:linux:linux_kernel",
+                 "cpe:2.3:h:cisco:asa", "cpe:2.3:*:cisco:asa", "cpe:2.3:a:outro:outro"]
+    for q, so_vuln in itertools.product(consultas, (False, True)):
+        textos = itens._criterios(reg, so_vuln)
+        assert itens._casa_cpe(q, textos) == itens._casa_cpe_campos(
+            q.split(":"), e.cpe_todos if not so_vuln else tuple(t for t in e.cpe_todos if t[1:] in e.vulneraveis))
