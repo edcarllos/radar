@@ -70,10 +70,12 @@ def main(argv: list[str]) -> int:
         for qs in FILTROS:
             f = consultas.ler(qs)
             print(f"## {qs}")
-            for nome, (sql, args) in (("lista", consultas.sql_lista(f, consultas.POR_PAGINA)),
-                                      ("varrendo", consultas.sql_lista(f, consultas.POR_PAGINA, varrer=True)),
-                                      ("contagem", consultas.sql_contagem(f))):
+            planos = (("lista", lambda f=f: consultas.sql_lista(f, consultas.POR_PAGINA)),
+                      ("varrendo", lambda f=f: consultas.sql_lista(f, consultas.POR_PAGINA, varrer=True)),
+                      ("contagem", lambda f=f: consultas.sql_contagem(f)))
+            for nome, gerar in planos:
                 try:
+                    sql, args = gerar()
                     plano = " | ".join(r[3] for r in con.execute("EXPLAIN QUERY PLAN " + sql, args))
                 except Exception as e:  # noqa: BLE001 - versão antiga sem varrer ou índice ausente
                     plano = f"({type(e).__name__}: {e})"
