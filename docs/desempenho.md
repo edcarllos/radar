@@ -174,6 +174,6 @@ O mesmo `resultados_nvd` roda em toda coleta, em `cves_curados` (fonte `ubuntu_c
 
 - **Coleta:** o tempo é quase todo espera de rede, não CPU.
   - `ubuntu_cve` leva 420–750 s quando há CVEs a renovar: pedidos à API da Canonical em lotes, com teto de tempo.
-  - `usn` leva 78–127 s em toda coleta, mesmo sem mudança: 16 páginas de `notices.json`, com 1 s entre elas, e o servidor da Ubuntu demora vários segundos por página.
+  - `usn` leva 78–127 s em toda coleta, mesmo sem mudança: 16 páginas de `notices.json`, com 1 s entre elas; pela conta, o servidor da Ubuntu leva de 4 a 7 s por página.
   - Encurtar isso significa pedir mais coisas e mais rápido a terceiros. Isso precisa de uma decisão sua e de conferir os termos de uso, não de uma otimização local.
 - **Publicação incremental:** o maior custo restante (~65 s) é refazer os 438.796 CVEs a cada 2 horas. Recalcular só os alterados exige mudar a geração inteira e a paridade, o que é arriscado durante a convivência (fase 5). Fica para depois da troca.
