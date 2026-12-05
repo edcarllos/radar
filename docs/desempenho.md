@@ -39,61 +39,73 @@ python3 ferramentas/bench_http.py 18097 10 8 30   # 10 repetições sequenciais;
 
 ### O que mudou
 
-1. **Índices `cve_decisao(decisao, prio, cve)` e `cve_ransomware` (parcial).** São 7,8 MB num banco de 1,4 GB.
+1. **Índices `cve_decisao(decisao, prio, cve)` e `cve_ransomware` (parcial).**
 2. **Plano adaptativo para filtros de conjunto** (`consultas.so_conjuntos`, `VARRER_MIN = 5.000`):
    - A contagem roda antes da lista.
    - Com 5.000 resultados ou mais e só filtros de conjunto, a lista percorre o índice da ordem (`INDEXED BY cve_prio` etc.) e confere quem está no conjunto. Isso é 3 a 4 vezes mais rápido.
    - Com poucos resultados acontece o contrário: um produto com 2 CVEs levaria 40 ms percorrendo o índice, contra 0,02 ms pelo plano normal. Por isso a troca depende da contagem.
-   - Só os índices de ordem que existem desde a primeira geração são forçados pelo nome. A API nova pode abrir uma geração antiga até a próxima publicação.
-3. **Atalho da contagem** (`consultas.sql_estimativa`):
-   - Vale com um único filtro de conjunto e nenhum outro filtro.
-   - Se o conjunto tem mais de 10.000 + (número de CVEs rejeitados) membros, pelo menos 10.001 não são rejeitados. O total é então "10.000+" sem buscar linha nenhuma.
+   - Ao forçar o índice, o conjunto vai como `+c.cve IN (…)`. Sem o `+`, o SQLite usava o índice num *skip-scan* por `cve`, e CWE-79 por CVSS ficava mais lento: de 116 para 133 ms.
+   - Só os índices de ordem que existem desde a primeira geração são forçados pelo nome.
+3. **Atalho da contagem** (`consultas.sql_estimativa`), só para busca, produto ou CWE sozinhos:
+   - Se o conjunto tem mais de 10.000 + (número de CVEs rejeitados) membros, pelo menos 10.001 não são rejeitados, e o total é "10.000+" sem buscar linha nenhuma.
+   - Distro fica de fora: `cve_distro` tem CVEs que não estão na NVD (até 458 por versão), e o atalho poderia errar.
 4. **Conjunto junto de KEV, ransomware ou uma decisão que não é "acompanhar":**
-   - O SQL usa `+c.cve IN (…)`. O `+` não muda o resultado, mas tira o conjunto da escolha do ponto de partida, e o SQLite parte do índice da coluna, que tem poucas linhas.
-   - Com "acompanhar" (374 mil linhas) seria pior, então fica de fora.
-5. **`cve_pub` e `cve_cvss` com `status` e a outra coluna de faixa no fim.** A contagem "nota ≥ X desde Y" passa a ser coberta pelo índice. Os nomes continuam os mesmos, então as gerações antigas seguem compatíveis.
+   - O SQL usa `+c.cve IN (…)` e o SQLite parte do índice da coluna, que tem poucas linhas.
+   - O `Banco` lê os índices da geração aberta. Numa geração anterior a `cve_decisao` e `cve_ransomware`, a regra não vale, porque partir da coluna seria varrer a tabela (de 105 para 405 ms). Isso cobre as até 2 horas entre o deploy e a primeira publicação nova.
+5. **`cve_pub` e `cve_cvss` com `status` e a outra coluna de faixa no fim.** A contagem "nota ≥ X desde Y" passa a ser coberta pelo índice. Os nomes continuam os mesmos.
 
-### Resultado (1 CPU, 512 MB, mesmo `serve.db`)
+Os índices novos ocupam ~30 MB num banco de 1,4 GB (+2,1%) e só chegam com a primeira publicação depois do deploy.
+
+### Resultado (1 CPU, 512 MB; os dois bancos montados das mesmas fontes, cada um pela sua versão; média de 2 rodadas)
 
 **Consultas** (`python -m radar.bench`, p50 em ms):
 
 | Consulta | Antes | Depois |
 |---|---:|---:|
-| `ransomware=1` | 149,5 | 0,8 |
-| `decisao=agir_agora` | 164,1 | 1,1 |
-| `decisao=acompanhar` | 126,9 | 11,3 |
-| `cvss=9&desde=2026-01-01` | 65,2 | 8,7 |
-| `q=remote code execution` | 47,2 | 32,2 |
-| `q=sql injection` | 50,7 | 25,5 |
-| `q=windows&kev=1` | 45,2 | 12,0 |
-| `cwe=CWE-79` | 109,7 | 25,8 |
-| `cwe=CWE-79&kev=1` | 148,3 | 46,1 |
-| `produto=linux:linux_kernel` | 30,5 | 16,2 |
-| `distro=u2404` | 77,9 | 16,0 |
-| `distro=u2404&decisao=agir_agora` | 96,4 | 27,1 |
-| `cwe=CWE-79`, 40ª página | ~110 | 24,2 |
-| Conjunto minúsculo (`cwe=CWE-1333`, `produto=apache:http_server`) | 2,2 / 1,5 | 2,3 / 1,5 |
-| **Soma dos p50 (33 consultas)** | **1.634** | **468 (−71%)** |
-| Pior p95 | 166 | 123 |
+| `ransomware=1` | 158,9 | 0,8 |
+| `decisao=agir_agora` | 171,8 | 1,1 |
+| `decisao=acompanhar` | 130,8 | 10,9 |
+| `cvss=9&desde=2026-01-01` | 69,0 | 8,5 |
+| `q=remote code execution` | 50,2 | 33,1 |
+| `q=sql injection` | 53,4 | 25,7 |
+| `q=windows&kev=1` | 47,5 | 12,1 |
+| `cwe=CWE-79` | 112,8 | 25,6 |
+| `cwe=CWE-79&kev=1` | 154,7 | 46,0 |
+| `cwe=CWE-79&ordem=cvss` | 115,5 | 59,8 |
+| `cwe=CWE-79`, 40ª página | 113,8 | 24,8 |
+| `produto=linux:linux_kernel` | 31,6 | 15,6 |
+| `ordem=recentes&produto=linux:linux_kernel` | 58,5 | 28,2 |
+| `distro=u2404` | 80,6 | 41,0 |
+| `distro=u2404&decisao=agir_agora` | 101,9 | 26,8 |
+| `distro=u2404&ordem=cvss` | 83,7 | 41,8 |
+| `distro=deb12&ordem=cvss&q=linux` | 143,1 | 95,9 |
+| Conjunto minúsculo (`cwe=CWE-1333`, `produto=apache:http_server`, `distro=ws2025`) | 2,2 / 1,5 / 6,1 | 2,2 / 1,6 / 6,1 |
+| Sem filtro, detalhe, itens, alertas, exploradas | iguais | iguais |
+| **Soma dos p50 (44 consultas)** | **2.467** | **855 (−65%)** |
 
-**API inteira** (`ferramentas/bench_http.py`, 36 URLs):
+**API inteira** (`ferramentas/bench_http.py`, 36 URLs; duas rodadas):
 
 | Medida | Antes | Depois |
 |---|---:|---:|
-| Soma dos p50 sequenciais | 1.160 ms | 400 ms (−65%) |
-| 8 clientes por 30 s: pedidos por segundo | 26,1 | 79,2 (3×) |
-| p50 / p95 / p99 | 97 / 965 / 1.400 ms | 71 / 305 / 416 ms |
-| Respostas 503 (passou de 800 ms) | 41 | 0 |
-| Memória da API | 196–208 MB | 210–212 MB |
-
-As páginas que não usam filtro ficaram iguais, dentro do ruído: início, detalhe do CVE, itens, alertas, feeds e API sem filtro.
+| Soma dos p50 sequenciais | 1.219 / 1.220 ms | 425 / 430 ms (−65%) |
+| 8 clientes por 30 s: pedidos por segundo | 26,3 / 27,2 | 75,2 / 74,8 (2,8×) |
+| p95 | 1.039 / 995 ms | 337 / 360 ms |
+| p99 | 1.434 / 1.397 ms | 488 / 475 ms |
+| Respostas 503 (passou de 800 ms) | 50 / 40 | 0 / 0 |
+| Memória da API | 208–213 MB | 212–214 MB |
 
 **Corretude:**
 
-- `test_plano_adaptativo_nao_muda_o_resultado` percorre todas as páginas de 18 filtros nos dois planos e confere que as páginas e o total saem idênticos, inclusive com o atalho da contagem.
-- Os experimentos no banco real conferiram resultados iguais linha a linha antes de cada mudança.
+- **Dados reais:** `ferramentas/conferir_consultas.py` despeja o total e os ids das 3 primeiras páginas de 37 filtros. Saiu igual entre:
+  - código antigo no banco antigo;
+  - código novo no banco novo;
+  - código novo na geração antiga.
+- **Testes:** `test_plano_adaptativo_nao_muda_o_resultado` compara os dois planos e o atalho em 19 filtros, sobre dados variados.
+- **Geração antiga:** com o código novo e o banco de antes, nenhuma das 44 consultas fica mais lenta (soma 2.467 → 1.444 ms).
+
+**Cache frio (achado):** numa primeira execução depois de as publicações da bancada encherem a memória, a contagem de `decisao=acompanhar` passou de 800 ms. São 10 mil buscas de linha em disco, num volume de rede. Repetida com o cache quente, levou 12 ms. Na produção, a geração nova é escrita pelo próprio coletor e fica no cache. Mesmo assim, consultas que buscam milhares de linhas são as primeiras a sofrer se faltar memória na VM.
 
 ### O que ficou de fora
 
-- **Dois filtros de conjunto juntos** (`distro=deb12&ordem=cvss&q=linux`: 119 ms). É raro e fica dentro do limite. Não compensa um terceiro plano.
+- **Dois filtros de conjunto juntos** (`distro=deb12&ordem=cvss&q=linux`: 96 ms). É raro e fica dentro do limite. Não compensa um terceiro plano.
 - **Índice "magro" com as colunas de filtro e ordem:** ganhou só 15–35% nos conjuntos, custava dezenas de MB e exigia `INDEXED BY` num índice novo.
