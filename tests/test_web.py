@@ -416,3 +416,98 @@ def test_fontes_rotula_o_horario_do_coletor(app, monkeypatch):
     assert com.count("horário de Brasília") == 1
     sem = paragrafo({"coletando": {"id": 3}, "proxima": "2026-12-04T03:59:00Z"})
     assert sem.count("horário de Brasília") == 1 and sem.rstrip().endswith("(horário de Brasília).")
+
+
+def _todas_as_paginas(a, qs: str) -> tuple[list[str], int, bool]:
+    from urllib.parse import parse_qsl, urlencode
+    vistos, atual = [], qs
+    while True:
+        s, _, corpo = chamar(a, "/api/v1/cves", atual)
+        assert s == 200, (atual, corpo)
+        d = json.loads(corpo)
+        vistos += [x["id"] for x in d["itens"]]
+        if not d["proxima"]:
+            return vistos, d["total"], d["total_mais"]
+        atual = urlencode(sorted({**dict(parse_qsl(qs)), "depois": d["proxima"]}.items()))
+
+
+@pytest.fixture
+def app_variado(tmp_path, monkeypatch):
+    """300 CVEs com descrição, CWE, produto, nota, data e status variados (para comparar planos de consulta)."""
+    regs = []
+    for i in range(1, 301):
+        r = registro(f"CVE-2024-{i:04d}", status="Rejected" if i % 13 == 0 else "Analyzed")
+        c = r["cve"]
+        c["published"] = f"20{20 + i % 6}-{1 + i % 12:02d}-{1 + i % 27:02d}T00:00:00.000"
+        c["descriptions"][0]["value"] = ("remote code execution " if i % 3 else "sql injection ") + f"falha {i}"
+        c["weaknesses"] = [{"type": "Primary", "description": [{"value": "CWE-79" if i % 2 else "CWE-89"}]}]
+        c["configurations"] = [{"nodes": [{"cpeMatch": [
+            {"vulnerable": True, "criteria": f"cpe:2.3:a:exemplo:{'produto' if i % 4 else 'raro'}:1.0:*:*:*:*:*:*:*"}]}]}]
+        if i % 5:
+            nota = (i * 7) % 100 / 10
+            c["metrics"] = {"cvssMetricV31": [{"type": "Primary", "source": "nvd", "cvssData": {
+                "baseScore": nota, "baseSeverity": "HIGH",
+                "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H" if i % 7 == 0 else "CVSS:3.1/AV:L"}}]}
+        regs.append(r)
+    kevs = [f"CVE-2024-{i:04d}" for i in range(7, 301, 21)]
+
+    def fonte_debian(con, _d):
+        from radar import banco, cve
+        from radar.fontes import debian
+        banco.preparar(con, debian.ESQUEMA)
+        con.executemany("INSERT INTO deb_estado VALUES(?,?,?,?,?,?,?)", [
+            (cve.para_int(f"CVE-2024-{i:04d}"), "deb12", "pacote", "resolved" if i % 3 else "open", "high",
+             "1.0-1" if i % 3 else "", "") for i in range(2, 301, 2)])
+        return {}
+
+    coletor.Coletor(tmp_path, {"nvd": fonte_nvd(regs), "kev": fonte_kev(kevs),
+                               "debian": fonte_debian}).coletar("inicial")
+    monkeypatch.setattr(config, "SERVE", tmp_path / "serve")
+    monkeypatch.setattr(config, "CTL", tmp_path / "ctl")
+    monkeypatch.setattr(config, "PEDIDOS", tmp_path / "pedidos")
+    return webapp.App()
+
+
+@pytest.mark.parametrize("qs", [
+    "limite=7&q=remote", "limite=7&ordem=recentes&q=remote", "cwe=CWE-79&limite=7", "distro=deb12&limite=7",
+    "distro=deb12&limite=7&situacao=sem_correcao", "limite=7&situacao=corrigido", "limite=7&ordem=cvss&q=remote",
+    "limite=7&ordem=kev&q=remote", "limite=7&q=remote&rejeitados=1",
+    "cwe=CWE-79&limite=7&q=remote", "kev=1&limite=7&q=remote", "limite=7&produto=exemplo%3Aproduto",
+    "limite=7&produto=exemplo%3Araro", "limite=7&ordem=recentes&q=sql", "cwe=CWE-89&limite=7&ordem=cvss",
+    "cwe=CWE-79&decisao=agir_agora&limite=7", "distro=deb12&kev=1&limite=3", "cwe=CWE-79&limite=3&ordem=kev",
+])
+def test_plano_adaptativo_nao_muda_o_resultado(app_variado, monkeypatch, qs):
+    """Percorrer o índice da ordem e o atalho da contagem dão exatamente as mesmas páginas e o mesmo total."""
+    from radar.web import consultas
+    a = app_variado
+    monkeypatch.setattr(consultas, "VARRER_MIN", 10**9)  # nunca percorre (o plano antigo)
+    base = _todas_as_paginas(a, qs)
+    assert base[0], "o filtro precisa trazer resultados para a comparação valer"
+    monkeypatch.setattr(consultas, "VARRER_MIN", 0)  # sempre percorre o índice da ordem
+    assert _todas_as_paginas(a, qs) == base
+    monkeypatch.setattr(consultas, "LIMITE_CONTAGEM", 3)  # o atalho decide "3+" sem contar linha por linha
+    _, total, mais = _todas_as_paginas(a, qs)
+    assert (total, mais) == ((3, True) if base[1] > 3 else (base[1], False))
+
+
+def test_atalho_da_contagem_so_com_um_conjunto():
+    from radar.web import consultas
+    assert consultas.sql_estimativa(consultas.ler("cwe=CWE-79"), 10)[2] == consultas.LIMITE_CONTAGEM + 11
+    assert consultas.sql_estimativa(consultas.ler("cwe=CWE-79&rejeitados=1"), 10)[2] == consultas.LIMITE_CONTAGEM + 1
+    for qs in ("cwe=CWE-79&kev=1", "cwe=CWE-79&q=x", "ordem=epss&q=x", "situacao=corrigido", "kev=1", "",
+               "distro=deb12", "distro=deb12&situacao=corrigido"):
+        assert consultas.sql_estimativa(consultas.ler(qs), 10) is None, qs
+    assert consultas.so_conjuntos(consultas.ler("distro=deb12&ordem=recentes&q=x"))
+    assert not consultas.so_conjuntos(consultas.ler("decisao=agir_agora&q=x"))
+    sql = consultas.sql_lista(consultas.ler("ordem=recentes&q=x"), 10, varrer=True)[0]
+    assert "INDEXED BY cve_pub" in sql and "+c.cve IN" in sql  # percorre o índice na ordem, sem skip-scan
+    # conjunto junto de uma coluna com poucas linhas: o índice da coluna é o ponto de partida
+    assert "+c.cve IN" in consultas.sql_lista(consultas.ler("cwe=CWE-79&kev=1"), 10)[0]
+    assert "+c.cve IN" in consultas.sql_lista(consultas.ler("decisao=agir_agora&distro=u2404"), 10)[0]
+    assert "+c.cve IN" not in consultas.sql_lista(consultas.ler("decisao=acompanhar&distro=u2404"), 10)[0]
+    assert "+c.cve IN" not in consultas.sql_lista(consultas.ler("cwe=CWE-79"), 10)[0]
+    # geração anterior aos índices novos: o conjunto continua sendo o ponto de partida
+    velha = frozenset({"cve_prio", "cve_pub", "cve_epss", "cve_cvss", "cve_kev"})
+    assert "+c.cve IN" not in consultas.sql_lista(consultas.ler("decisao=agir_agora&distro=u2404"), 10, indices=velha)[0]
+    assert "+c.cve IN" not in consultas.sql_contagem(consultas.ler("distro=u2404&ransomware=1"), velha)[0]
+    assert "+c.cve IN" in consultas.sql_lista(consultas.ler("cwe=CWE-79&kev=1"), 10, indices=velha)[0]

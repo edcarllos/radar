@@ -103,6 +103,8 @@ class Banco:
             self._local.meta = dict(con.execute("SELECT chave, valor FROM meta").fetchall())
             self._local.contagem = dict(con.execute("SELECT chave, n FROM contagem").fetchall())
             self._local.tabelas = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            self._local.indices = frozenset(
+                r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='index'"))
         return self._local.con
 
     @property
@@ -112,6 +114,10 @@ class Banco:
     @property
     def tabelas(self) -> set:
         return getattr(self._local, "tabelas", set())
+
+    @property
+    def indices(self) -> frozenset:
+        return getattr(self._local, "indices", frozenset())
 
     @property
     def contagem(self) -> dict:
@@ -294,17 +300,23 @@ def correcao(db: Banco, n: int, cve_id: str) -> list[dict]:
 
 
 def lista(db: Banco, f: consultas.Filtro, limite: int) -> dict:
-    sql, args = consultas.sql_lista(f, limite)
-    linhas = [dict(x) for x in db.consultar(sql, args)]
-    proxima = consultas.cursor_de(linhas[limite - 1]) if len(linhas) > limite else None
-    linhas = linhas[:limite]
     if f.p.keys() - {"depois", "limite"}:
-        sql_c, args_c = consultas.sql_contagem(f)
-        total = db.consultar(sql_c, args_c)[0][0]
+        est = consultas.sql_estimativa(f, db.contagem.get("rejeitados", 0))
+        if est and db.consultar(est[0], est[1])[0][0] >= est[2]:
+            total = consultas.LIMITE_CONTAGEM + 1
+        else:
+            sql_c, args_c = consultas.sql_contagem(f, db.indices)
+            total = db.consultar(sql_c, args_c)[0][0]
         exato = total <= consultas.LIMITE_CONTAGEM
     else:  # sem filtro: o total exato vem pronto da publicação
         total = db.contagem.get("cves", 0) - db.contagem.get("rejeitados", 0)
         exato = True
+    # a contagem vem antes: com muitos resultados, percorrer o índice da ordem é mais rápido (ver consultas)
+    varrer = consultas.so_conjuntos(f) and total >= consultas.VARRER_MIN
+    sql, args = consultas.sql_lista(f, limite, varrer, db.indices)
+    linhas = [dict(x) for x in db.consultar(sql, args)]
+    proxima = consultas.cursor_de(linhas[limite - 1]) if len(linhas) > limite else None
+    linhas = linhas[:limite]
     for x in linhas:
         x.pop("chave", None)
         x["id"] = cve.para_id(x.pop("cve"))

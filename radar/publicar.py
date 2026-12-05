@@ -68,10 +68,14 @@ CREATE TABLE meta(chave TEXT PRIMARY KEY, valor TEXT NOT NULL);
 
 INDICES = """
 CREATE INDEX cve_prio ON cve(prio DESC, cve DESC);
-CREATE INDEX cve_pub ON cve(publicado DESC, cve DESC);
+-- status e a outra coluna de faixa no fim: a contagem de "nota ≥ X desde Y" não busca a linha (59 → 7 ms)
+CREATE INDEX cve_pub ON cve(publicado DESC, cve DESC, status, cvss);
 CREATE INDEX cve_epss ON cve(epss DESC, cve DESC) WHERE epss IS NOT NULL;
-CREATE INDEX cve_cvss ON cve(cvss DESC, cve DESC) WHERE cvss IS NOT NULL;
+CREATE INDEX cve_cvss ON cve(cvss DESC, cve DESC, status, publicado) WHERE cvss IS NOT NULL;
 CREATE INDEX cve_kev ON cve(kev_data DESC, cve DESC) WHERE kev = 1;
+-- filtros sem índice faziam a contagem varrer a tabela inteira (decisão rara: 148 ms; ransomware: 136 ms)
+CREATE INDEX cve_decisao ON cve(decisao, prio DESC, cve DESC);
+CREATE INDEX cve_ransomware ON cve(prio DESC, cve DESC) WHERE ransomware = 1;
 CREATE INDEX cve_produto_cve ON cve_produto(cve);
 CREATE INDEX evento_quando ON evento(quando DESC);
 CREATE INDEX evento_cve ON evento(cve);
