@@ -17,8 +17,10 @@ import functools
 import hashlib
 import json
 import re
+import sys
 from compression import zstd
 from datetime import date, timedelta
+from typing import NamedTuple
 
 from . import cve as cvemod
 from . import distros, versoes
@@ -159,8 +161,11 @@ class Dados:
                 out["est"][pkg] = {"a": "afetado", "d": "nao_corrige", "n": "nao_afetado"}[est]
         return out
 
-    def nvd_janela(self) -> list[dict]:
-        """CVEs da NVD publicados na janela de 90 dias até `data` (itens por produto)."""
+    def nvd_janela(self) -> list[_CamposNvd]:
+        """CVEs da NVD publicados na janela de 90 dias até `data` (itens por produto), com os campos que
+        `resultados_nvd` compara calculados uma vez só. Antes, cada item e cada consulta recalculavam descrição e
+        CPEs de todos os CVEs da janela; e a janela guardava os ~54 mil registros decodificados (~660 MB).
+        Agora guarda o blob comprimido e decodifica de novo só os que casam (ver docs/desempenho.md)."""
         if not hasattr(self, "_janela"):
             fim = date.fromisoformat(self.data)
             ini = (fim - timedelta(days=JANELA_NVD_DIAS)).isoformat()
@@ -168,7 +173,7 @@ class Dados:
             if _tem(self.src, "nvd_cve"):
                 for (blob,) in self.src.execute("SELECT dados FROM nvd_cve WHERE publicado >= ? AND publicado < ? "
                                                 "ORDER BY publicado, cve", (ini, fim.isoformat() + "T99")):
-                    self._janela.append(json.loads(zstd.decompress(blob)))
+                    self._janela.append(_campos_nvd(blob))
         return self._janela
 
 
@@ -214,6 +219,42 @@ def _casa_cpe(consulta: str, criterios: list[str]) -> bool:
     return False
 
 
+class _CamposNvd(NamedTuple):
+    blob: bytes                       # o registro da NVD comprimido (decodificado de novo só se casar)
+    cid: str
+    valido: bool
+    desc: str
+    desc_min: str
+    cpe_todos: tuple[tuple[str, str, str], ...]   # (parte, fornecedor, produto) dos critérios CPE com 5+ campos
+    vulneraveis: tuple[tuple[str, str], ...]      # (fornecedor, produto) dos critérios vulneráveis com 5+ campos
+    tem_vulneravel: bool                          # algum critério vulnerável, mesmo malformado
+
+    def registro(self) -> dict:
+        return json.loads(zstd.decompress(self.blob))
+
+
+def _campos_nvd(blob: bytes) -> _CamposNvd:
+    c = json.loads(zstd.decompress(blob))
+    cid = c.get("id", "")
+    desc = _desc(c)
+    vi = sys.intern
+    todos = tuple((vi(p[2]), vi(p[3]), vi(p[4])) for p in (x.split(":") for x in _criterios(c, False)) if len(p) >= 5)
+    vuln = _criterios(c, True)
+    vps = tuple((vi(p[3]), vi(p[4])) for p in (x.split(":") for x in vuln) if len(p) > 4)
+    return _CamposNvd(blob, cid, bool(RE_CVE.match(cid)), desc, desc.lower(), todos, vps, bool(vuln))
+
+
+def _casa_cpe_campos(q: list[str], cpe_todos: tuple[tuple[str, str, str], ...]) -> bool:
+    """O mesmo que `_casa_cpe`, sobre os critérios já separados."""
+    for parte, forn, prod in cpe_todos:
+        if q[2] not in ("*", parte) or q[3] != forn:
+            continue
+        if len(q) > 4 and q[4] != prod:
+            continue
+        return True
+    return False
+
+
 def resultados_nvd(d: Dados, it: dict, descartes_out: dict) -> list[str]:
     """`resultados_nvd` da v1 sobre a NVD local: CPE sempre; palavra-chave só com a descrição no filtro do item."""
     n = it.get("nvd") or {}
@@ -223,37 +264,39 @@ def resultados_nvd(d: Dados, it: dict, descartes_out: dict) -> list[str]:
     cpes = [x for x in n.get("cpe", []) if re.match(r"^cpe:2\.3:[aoh*]:[a-z0-9_\\&.-]+(:[a-z0-9_\\&.-]+)?$", x)]
     palavra = n.get("palavra") if n.get("palavra") and re.match(r"^[\w .\-À-ÿ]{2,60}$", n["palavra"]) else None
     produtos = {":".join(x.split(":")[3:5]) for x in n.get("cpe", []) if x.count(":") >= 4}
+    vend = {p.split(":")[0] for p in produtos}
+    prod = {p.split(":")[1] for p in produtos if ":" in p}
+    excluir = re.compile(n["excluir"]) if n.get("excluir") else None
     achados, descartes = {}, {}
     janela = d.nvd_janela()
     consultas = [("cpe", q) for q in cpes] + ([("palavra", palavra)] if palavra else [])
     for tipo, q in consultas:
-        for c in janela:
-            cid = c.get("id", "")
-            if not RE_CVE.match(cid):
+        q_partes, q_min = q.split(":"), q.lower()
+        for e in janela:
+            if not e.valido:
                 continue
-            desc = _desc(c)
+            cid = e.cid
             if tipo == "cpe":
-                if not _casa_cpe(q, _criterios(c, False)):
+                if not _casa_cpe_campos(q_partes, e.cpe_todos):
                     continue
             else:
-                if q.lower() not in desc.lower():
+                if q_min not in e.desc_min:
                     continue
-                if rx and not rx.search(desc):
+                if rx and not rx.search(e.desc):
                     continue
-                if n.get("excluir") and re.search(n["excluir"], desc):
+                if excluir and excluir.search(e.desc):
                     continue
-                if produtos and cid not in achados:
-                    crit = _criterios(c, True)
-                    vend = {p.split(":")[0] for p in produtos}
-                    prod = {p.split(":")[1] for p in produtos if ":" in p}
-                    if crit and not any(len(x.split(":")) > 4 and (x.split(":")[3] in vend or x.split(":")[4] in prod)
-                                        for x in crit):
-                        descartes.setdefault(cid, sorted({":".join(x.split(":")[3:5]) for x in crit})[:3])
-                        continue
+                if produtos and cid not in achados and e.tem_vulneravel and not any(
+                        f in vend or p in prod for f, p in e.vulneraveis):
+                    if cid not in descartes:  # caminho raro: os critérios vêm do registro inteiro
+                        crit = _criterios(e.registro(), True)
+                        descartes[cid] = sorted({":".join(x.split(":")[3:5]) for x in crit})[:3]
+                    continue
             descartes.pop(cid, None)
-            achados[cid] = c
+            achados[cid] = e
     out = []
-    for cid, c in achados.items():
+    for cid, e in achados.items():
+        c = e.registro()
         nota = nota_metricas(c.get("metrics") or {})
         if minimo and (nota is None or nota["valor"] < minimo):
             continue

@@ -109,3 +109,73 @@ Os índices novos ocupam ~30 MB num banco de 1,4 GB (+2,1%) e só chegam com a p
 
 - **Dois filtros de conjunto juntos** (`distro=deb12&ordem=cvss&q=linux`: 96 ms). É raro e fica dentro do limite. Não compensa um terceiro plano.
 - **Índice "magro" com as colunas de filtro e ordem:** ganhou só 15–35% nos conjuntos, custava dezenas de MB e exigia `INDEXED BY` num índice novo.
+
+## 2. Publicação (PR "desempenho-publicacao")
+
+A publicação refaz o `serve.db` inteiro a cada coleta com mudança, ou seja, a cada 2 horas. Ela roda no container do coletor (2 GB) e divide a CPU com o site.
+
+```bash
+# mesmas fontes para as duas versões; PYTHONHASHSEED fixo (ver "Ordem dos produtos" abaixo)
+sudo docker run --rm --cpus 1 --memory 2g --memory-swap 2g -e PYTHONHASHSEED=0 -e PYTHONPATH=/app \
+  -e SQLITE_TMPDIR=/b/tmp -v ~/dev/bench:/b -v $PWD/radar:/app/radar:ro -w /app radar:<sha> \
+  python /b/ferramentas/bench_publicar.py /b/pub_nova /b/dados/src/sources.db /b/dados/state/state.db 2026-12-05
+python3 ferramentas/conferir_publicacao.py ~/dev/bench/pub_antiga ~/dev/bench/pub_nova   # precisa dar "idênticas"
+```
+
+### O que a medição mostrou (perfil com cProfile, 1 CPU)
+
+| Etapa | Tempo | Observação |
+|---|---:|---|
+| CVEs da NVD (descomprimir e ler 438.796 JSONs, gravar) | ~65 s | custo de refazer tudo; ver "O que ficou de fora" |
+| Correção por distro | ~17 s | `linhas_ubuntu`: 751 mil linhas, sem trabalho repetido |
+| **Itens curados** | **~18–22 s** | `resultados_nvd`: para cada item e cada consulta, recalculava descrição e CPEs de todos os ~54 mil CVEs da janela de 90 dias (2,85 milhões de `_desc` e 1,35 milhão de `_criterios`) |
+| Índices, FTS e ANALYZE | ~12–17 s | |
+| **Pico de memória do processo** | **1.196 MB** | a janela guardava os ~54 mil registros decodificados (+660 MB só na etapa de itens) |
+
+O mesmo `resultados_nvd` roda em toda coleta, em `cves_curados` (fonte `ubuntu_cve`).
+
+### O que mudou
+
+- **A janela da NVD calcula uma vez,** por CVE, o id, a descrição em minúsculas e os critérios CPE já separados (`_CamposNvd`).
+- **A janela guarda o blob comprimido.** Só os CVEs que casam são decodificados de novo.
+- **A ordem de iteração, o descarte por produto e o `d._nvd[cid]` continuam iguais.**
+
+### Resultado (1 CPU, 2 GB, mesmas fontes, 2 rodadas alternadas)
+
+| Medida | Antes | Depois |
+|---|---:|---:|
+| Etapa de itens curados | 18,2 / 17,7 s | 6,9 / 6,7 s (−62%) |
+| Publicação completa (com downloads) | 111,1 / 109,0 s | 96,9 / 95,9 s (−12%) |
+| Pico de memória do processo | 1.196 MB | 538 MB (−55%) |
+| `cves_curados` (coleta `ubuntu_cve`), mediana de 5 | 7,5 s | 5,0 s (−33%) |
+| Pico de memória em `cves_curados` | 986 MB | 319 MB (−68%) |
+
+Com os dois PRs juntos, pelo `montar` real e com os índices do PR 1, a publicação levou 99,3 s, o `serve.db` ficou com 1.415 MB e o pico de memória em 538 MB. A conferência com a publicação antiga deu **idênticas**.
+
+**Corretude:**
+
+- `ferramentas/conferir_publicacao.py` comparou as duas publicações, todas as tabelas (inclusive as internas do FTS) e os 5 downloads: **idênticas**.
+- `test_campos_da_janela_casam_como_antes` compara a nova comparação de CPE com a antiga.
+
+**Ruído:** numa primeira série, a mesma versão variou de 100 a 130 s entre rodadas, porque havia outra carga na VM. A série acima foi repetida depois, com a VM quieta, e cada versão variou menos de 2%.
+
+### Testado e descartado
+
+- **`PRAGMA analysis_limit=1000` antes do ANALYZE:**
+  - Corta o ANALYZE de 3,6–14,6 s para 0,4–1,5 s.
+  - Com os índices do PR 1, porém, um plano mudou: CWE-79 em ordem de data passou a usar *skip-scan* em `cve_pub`.
+  - Alguns segundos numa tarefa de fundo não valem um plano instável.
+
+### Ordem dos produtos (achado, sem mudança)
+
+- Os ids da tabela `produto` e a ordem dos produtos no texto do FTS saem da ordem de um `set` de tuplas de texto. Essa ordem muda a cada processo (`PYTHONHASHSEED`), então duas publicações das mesmas fontes diferem nessas tabelas.
+- Não afeta o site: a URL usa `fornecedor:nome` e a busca não depende da ordem dos termos.
+- A conferência roda com `PYTHONHASHSEED=0`.
+
+## O que ficou de fora (achados para depois)
+
+- **Coleta:** o tempo é quase todo espera de rede, não CPU.
+  - `ubuntu_cve` leva 420–750 s quando há CVEs a renovar: pedidos à API da Canonical em lotes, com teto de tempo.
+  - `usn` leva 78–127 s em toda coleta, mesmo sem mudança: 16 páginas de `notices.json`, com 1 s entre elas; pela conta, o servidor da Ubuntu leva de 4 a 7 s por página.
+  - Encurtar isso significa pedir mais coisas e mais rápido a terceiros. Isso precisa de uma decisão sua e de conferir os termos de uso, não de uma otimização local.
+- **Publicação incremental:** o maior custo restante (~65 s) é refazer os 438.796 CVEs a cada 2 horas. Recalcular só os alterados exige mudar a geração inteira e a paridade, o que é arriscado durante a convivência (fase 5). Fica para depois da troca.
