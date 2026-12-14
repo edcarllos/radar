@@ -65,7 +65,8 @@
     "cftv": "Câmeras e interfones (Intelbras, Hikvision)",
     "backup": "Backup (Veeam)",
     "microsoft": "Microsoft Exchange e SharePoint",
-    "sistemas-gov": "Sistemas acadêmicos e de governo (SIGAA, SEI)"
+    "sistemas-gov": "Sistemas acadêmicos e de governo (SIGAA, SEI)",
+    "windows-iis": "Windows Server e IIS (ASP.NET)"
   },
   "itens": [
     {
@@ -83,7 +84,7 @@
         "estrito": true
       },
       "situacao": "explorado",
-      "exploracao": "Drupal declara exploração ativa; o CVE anterior (SA-CORE-2026-017) está no KEV desde 24/11.",
+      "exploracao": "Drupal declara exploração ativa; CVE-2026-136716 (SA-CORE-2026-019) no CISA KEV desde 27/11; o CVE anterior (SA-CORE-2026-017) está no KEV desde 24/11.",
       "kev": "2026-11-24",
       "publicado_em": "2026-11-25",
       "cves": [
@@ -1084,6 +1085,70 @@
       ]
     },
     {
+      "id": "geoserver-129243",
+      "titulo": "GeoServer: cadeia de falhas no WFS leva a RCE sem autenticação",
+      "tecnologia": "pesquisa",
+      "tipo": "manual",
+      "situacao": "explorado",
+      "exploracao": "CISA KEV desde 27/11 (CVE-2026-120705 e CVE-2026-129243).",
+      "kev": "2026-11-27",
+      "publicado_em": "2026-11-27",
+      "cves": [
+        "CVE-2026-120705",
+        "CVE-2026-129243",
+        "CVE-2026-129244",
+        "CVE-2026-129245",
+        "CVE-2026-129242"
+      ],
+      "pontuacao_manual": {
+        "valor": 9.2,
+        "rotulo": "Até 9.2 (CVSS 4.0, CVE-2026-129245)",
+        "fonte": "Avisos do GeoServer no GitHub (NVD sem nota na coleta)"
+      },
+      "resumo": "Cinco falhas encadeadas dão execução remota de código sem autenticação. Um parâmetro service com prefixo (x/WFS) ignora as regras de segurança por serviço (CVE-2026-129243); a stored query GetFeatureById aceita XML injetado e lê arquivos locais ou faz SSRF (CVE-2026-120705); a chave padrão do cookie remember-me permite forjar sessão de administrador (CVE-2026-129245); e o serviço JDBC de usuários desserializa objetos Java (CVE-2026-129242).",
+      "afetadas": "GeoServer até 2.27.6, 2.28.0 a 2.28.5 e 3.0.0 a 3.0.1. Corrigido em 2.27.7, 2.28.6 e 3.0.2.",
+      "softwares": [
+        "Infraestrutura de dados espaciais (IDE) e geoportais",
+        "Laboratórios de geoprocessamento, geografia e ciências ambientais",
+        "Servidores WMS/WFS de projetos de pesquisa"
+      ],
+      "mitigacao": [
+        "Atualizar para 2.27.7, 2.28.6 ou 3.0.2",
+        "Até atualizar: no proxy, bloquear requisições cujo parâmetro service (na URL ou no XML) contenha '/'",
+        "Restringir ou desativar o WFS para usuários anônimos",
+        "Remover rememberme da cadeia de filtros web (Security > Authentication) ou trocar a chave em security/config.xml por um valor longo e aleatório",
+        "Restringir /rest/resource e /rest/security a redes confiáveis",
+        "Procurar stored queries que você não criou em wfs/query e workspaces/*/wfs/query no diretório de dados; trocar senhas de administrador se houver indício"
+      ],
+      "como_verificar": "Interface web do GeoServer > About GeoServer (versão).",
+      "referencias": [
+        {
+          "t": "GeoServer: atualização de CVEs (23/11/2026)",
+          "u": "https://geoserver.org/vulnerability/2026/11/23/cve-update.html"
+        },
+        {
+          "t": "GHSA-rv5g-g2r9-58rj (CVE-2026-129243)",
+          "u": "https://github.com/geoserver/geoserver/security/advisories/GHSA-rv5g-g2r9-58rj"
+        },
+        {
+          "t": "GHSA-39mw-5chv-jh47 (CVE-2026-120705)",
+          "u": "https://github.com/geoserver/geoserver/security/advisories/GHSA-39mw-5chv-jh47"
+        },
+        {
+          "t": "GHSA-hgm3-wq4h-8vvq (CVE-2026-129245)",
+          "u": "https://github.com/geoserver/geoserver/security/advisories/GHSA-hgm3-wq4h-8vvq"
+        },
+        {
+          "t": "GHSA-9wf2-fcgq-vxhq (CVE-2026-129242)",
+          "u": "https://github.com/geoserver/geoserver/security/advisories/GHSA-9wf2-fcgq-vxhq"
+        },
+        {
+          "t": "NVD CVE-2026-120705",
+          "u": "https://nvd.nist.gov/vuln/detail/CVE-2026-120705"
+        }
+      ]
+    },
+    {
       "id": "litellm-40217",
       "titulo": "LiteLLM: execução de código via guardrails",
       "tecnologia": "pesquisa",
@@ -1864,6 +1929,10 @@
       "tipo": "pacote",
       "situacao": "urgente",
       "publicado_em": "2026-11-24",
+      "cves_de": [
+        "DSA-6657-1",
+        "DLA-4946-1"
+      ],
       "cves": [
         "CVE-2026-124851"
       ],
@@ -1905,6 +1974,14 @@
         {
           "t": "Debian tracker",
           "u": "https://security-tracker.debian.org/tracker/CVE-2026-124851"
+        },
+        {
+          "t": "Debian DSA-6657-1",
+          "u": "https://security-tracker.debian.org/tracker/DSA-6657-1"
+        },
+        {
+          "t": "Debian DLA-4946-1",
+          "u": "https://security-tracker.debian.org/tracker/DLA-4946-1"
         }
       ],
       "bibliotecas": [
@@ -1919,6 +1996,7 @@
       "situacao": "urgente",
       "publicado_em": "2026-11-25",
       "cves_de": [
+        "USN-9276-1",
         "USN-9196-1",
         "DSA-6566-1",
         "DLA-4849-1"
@@ -2083,7 +2161,8 @@
       "situacao": "urgente",
       "publicado_em": "2026-11-12",
       "cves_de": [
-        "USN-9065-1"
+        "USN-9065-1",
+        "USN-8611-2"
       ],
       "cves": [],
       "fontes": {
@@ -2167,6 +2246,61 @@
         {
           "t": "Debian DLA-4859-1",
           "u": "https://security-tracker.debian.org/tracker/DLA-4859-1"
+        }
+      ],
+      "bibliotecas": [
+        "libssl3",
+        "libssl3t64"
+      ]
+    },
+    {
+      "id": "openssl-2026-12",
+      "titulo": "OpenSSL: correções de dezembro",
+      "tecnologia": "openssl",
+      "tipo": "pacote",
+      "situacao": "urgente",
+      "publicado_em": "2026-12-03",
+      "cves_de": [
+        "USN-9466-1"
+      ],
+      "cves": [],
+      "fontes": {
+        "deb12": [
+          "openssl"
+        ],
+        "deb13": [
+          "openssl"
+        ],
+        "u2004": [
+          "openssl"
+        ],
+        "u2204": [
+          "openssl"
+        ],
+        "u2404": [
+          "openssl"
+        ],
+        "u2604": [
+          "openssl"
+        ]
+      },
+      "resumo": "Nove falhas no OpenSSL (CVSS até 8.1, prioridade média no Ubuntu): negação de serviço em CMS/PKCS#7, QUIC e registros TLSA, vazamento de memória e uma falha que pode permitir execução de código (CVE-2026-107493). Várias afetam só o OpenSSL 3.5 do Ubuntu 26.04.",
+      "afetadas": "openssl/libssl3 anteriores a 3.0.2-0ubuntu1.31 (22.04), 3.0.13-0ubuntu3.18 (24.04) e 3.5.5-1ubuntu3.8 (26.04). No Debian, parte dos CVEs ainda está sem correção ou foi classificada como sem impacto.",
+      "softwares": [
+        "TLS de todos os serviços web, e-mail e VPN",
+        "Validação de assinaturas S/MIME e CMS"
+      ],
+      "mitigacao": [
+        "Reiniciar serviços TLS após atualizar (needrestart lista os processos)"
+      ],
+      "referencias": [
+        {
+          "t": "Ubuntu USN-9466-1",
+          "u": "https://ubuntu.com/security/notices/USN-9466-1"
+        },
+        {
+          "t": "OpenSSL Vulnerabilities",
+          "u": "https://openssl-library.org/news/vulnerabilities/"
         }
       ],
       "bibliotecas": [
@@ -2844,7 +2978,10 @@
         "DLA-4875-1",
         "DSA-6550-1",
         "DLA-4914-1",
-        "USN-8949-1"
+        "USN-8949-1",
+        "USN-9314-1",
+        "DLA-4958-1",
+        "USN-9469-1"
       ],
       "cves": [],
       "fontes": {
@@ -3080,7 +3217,9 @@
         "DLA-4931-1",
         "DSA-6540-1",
         "DLA-4879-1",
-        "USN-8953-1"
+        "USN-8953-1",
+        "DLA-4970-1",
+        "DSA-6710-1"
       ],
       "cves": [],
       "fontes": {
@@ -3133,6 +3272,10 @@
         {
           "t": "Ubuntu USN-8953-1",
           "u": "https://ubuntu.com/security/notices/USN-8953-1"
+        },
+        {
+          "t": "Debian DLA-4970-1",
+          "u": "https://security-tracker.debian.org/tracker/DLA-4970-1"
         }
       ]
     },
@@ -3350,6 +3493,57 @@
       ]
     },
     {
+      "id": "redis-2026-12",
+      "titulo": "Redis: falhas com execução de código (USN-9528-1)",
+      "tecnologia": "cache",
+      "tipo": "pacote",
+      "situacao": "urgente",
+      "publicado_em": "2026-12-07",
+      "cves_de": [
+        "USN-9528-1"
+      ],
+      "cves": [],
+      "fontes": {
+        "deb12": [
+          "redis"
+        ],
+        "deb13": [
+          "redis"
+        ],
+        "u2004": [
+          "redis"
+        ],
+        "u2204": [
+          "redis"
+        ],
+        "u2404": [
+          "redis"
+        ],
+        "u2604": [
+          "redis"
+        ]
+      },
+      "resumo": "Dez falhas no Redis (CVSS até 7,7), entre elas execução de código por comandos RESTORE, scripts Lua, HyperLogLog e comandos bloqueados reexecutados, além de negação de serviço por conexões sem autenticação. A correção saiu para Ubuntu 22.04, 24.04 e 26.04.",
+      "afetadas": "redis-server sem a correção da USN-9528-1. No Ubuntu 22.04 e 26.04 o pacote corrigido vem do Ubuntu Pro (ESM).",
+      "softwares": [
+        "Cache e sessões do Moodle",
+        "Nextcloud",
+        "GitLab (instalação própria)",
+        "Filas de aplicações"
+      ],
+      "mitigacao": [
+        "Após atualizar: systemctl restart redis-server",
+        "Exigir senha (requirepass) ou ACL e escutar só em localhost ou rede interna",
+        "Restringir RESTORE, EVAL e DEBUG para o usuário da aplicação via ACL"
+      ],
+      "referencias": [
+        {
+          "t": "Ubuntu USN-9528-1",
+          "u": "https://ubuntu.com/security/notices/USN-9528-1"
+        }
+      ]
+    },
+    {
       "id": "nodejs-2026-10",
       "titulo": "Node.js: correções de outubro",
       "tecnologia": "nodejs",
@@ -3470,7 +3664,8 @@
         "USN-9151-1",
         "DSA-6661-1",
         "DLA-4888-1",
-        "DLA-4941-1"
+        "DLA-4941-1",
+        "USN-9222-1"
       ],
       "cves": [],
       "fontes": {
@@ -3583,6 +3778,300 @@
         {
           "t": "Debian DSA-6556-1",
           "u": "https://security-tracker.debian.org/tracker/DSA-6556-1"
+        }
+      ]
+    },
+    {
+      "id": "kernel-bpf-reuseport-52910",
+      "titulo": "Kernel Linux: condição de corrida no BPF reuseport leva a root (explorada)",
+      "tecnologia": "kernel",
+      "tipo": "kernel",
+      "situacao": "explorado",
+      "exploracao": "CISA KEV desde 09/12.",
+      "kev": "2026-12-09",
+      "publicado_em": "2026-12-09",
+      "cves": [
+        "CVE-2026-52910"
+      ],
+      "fontes": {
+        "deb12": [
+          "linux"
+        ],
+        "deb13": [
+          "linux"
+        ],
+        "u2004": [
+          "linux"
+        ],
+        "u2204": [
+          "linux"
+        ],
+        "u2404": [
+          "linux"
+        ],
+        "u2604": [
+          "linux"
+        ]
+      },
+      "resumo": "Ao trocar o programa cBPF de um grupo SO_REUSEPORT enquanto outro processo envia pacotes ao grupo, o kernel libera o programa antigo sem esperar o período de graça do RCU: uso após liberação (use-after-free) que um usuário local explora para virar root. A correção saiu em meados de 2026; o risco agora está nos servidores que não atualizaram o kernel ou não reiniciaram desde então (Ubuntu: prioridade high).",
+      "afetadas": "Kernels sem a correção. Debian 12 corrigido em 6.1.176-1 e Debian 13 em 6.12.94-1 (DSA-6355-1); Ubuntu 22.04, 24.04 e 26.04 já têm kernel corrigido; no Ubuntu 20.04 a correção só vem pelo Ubuntu Pro (ESM). Ver estado por versão na tabela.",
+      "softwares": [
+        "Servidores de laboratório e de login com acesso SSH de alunos",
+        "Clusters HPC e JupyterHub",
+        "Hosts Docker e Kubernetes",
+        "Runners de CI"
+      ],
+      "mitigacao": [
+        "Atualizar o kernel e reiniciar (ou livepatch do Ubuntu Pro)",
+        "Priorizar servidores multiusuário e hosts de contêineres",
+        "Conferir se o kernel em execução é o instalado: uname -r e, no Ubuntu, ls /var/run/reboot-required"
+      ],
+      "referencias": [
+        {
+          "t": "Ubuntu CVE-2026-52910",
+          "u": "https://ubuntu.com/security/CVE-2026-52910"
+        },
+        {
+          "t": "Debian tracker CVE-2026-52910",
+          "u": "https://security-tracker.debian.org/tracker/CVE-2026-52910"
+        },
+        {
+          "t": "Correção no kernel (stable)",
+          "u": "https://git.kernel.org/stable/c/08264d5bba0bdd3a79bc2984fee09286aba0c4eb"
+        },
+        {
+          "t": "CISA KEV",
+          "u": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog"
+        }
+      ]
+    },
+    {
+      "id": "kernel-conntrack-ipv6-139281",
+      "titulo": "Kernel Linux: fragmentos IPv6 contornam regras de firewall (conntrack)",
+      "tecnologia": "kernel",
+      "tipo": "kernel",
+      "situacao": "urgente",
+      "publicado_em": "2026-12-09",
+      "cves": [
+        "CVE-2026-139281"
+      ],
+      "fontes": {
+        "deb12": [
+          "linux"
+        ],
+        "deb13": [
+          "linux"
+        ],
+        "u2004": [
+          "linux"
+        ],
+        "u2204": [
+          "linux"
+        ],
+        "u2404": [
+          "linux"
+        ],
+        "u2604": [
+          "linux"
+        ]
+      },
+      "resumo": "No rastreamento de conexões do Netfilter (nf_conntrack), um deslocamento guardado em 8 bits se perde quando a cadeia de cabeçalhos de extensão IPv6 passa de 255 bytes. Um atacante remoto, sem login, monta um pacote IPv6 em dois fragmentos que o conntrack registra como uma porta (por exemplo UDP 53) mas que é entregue em outra: regras de firewall com estado (iptables/nftables) podem ser contornadas. Red Hat: CVSS 9,1; Ubuntu: prioridade critical; alerta CAIS/RNP de 09/12.",
+      "afetadas": "Kernels a partir do 2.6.15 sem a correção, em máquinas com IPv6 e firewall com estado. Debian 12 corrigido em 6.1.194-1 (DLA-4974-1) e Debian 13 em 6.12.121-1 (DSA-6688-1). No Ubuntu 22.04, 24.04 e 26.04 a correção ainda está pendente; ver estado por versão na tabela.",
+      "softwares": [
+        "Firewalls e roteadores Linux (iptables/nftables) com IPv6",
+        "Servidores expostos com IPv6 protegidos por firewall local",
+        "Hosts Docker e Kubernetes (regras de NAT e filtragem)"
+      ],
+      "mitigacao": [
+        "Atualizar o kernel e reiniciar assim que a distribuição liberar a correção",
+        "Até lá, em máquinas que não usam IPv6, bloquear IPv6 na borda ou desativá-lo temporariamente (sysctl net.ipv6.conf.all.disable_ipv6=1), sabendo que isso corta toda a conectividade IPv6",
+        "Verificar se há IPv6 e conntrack ativos: ip -6 addr; lsmod | grep nf_conntrack"
+      ],
+      "referencias": [
+        {
+          "t": "Debian tracker CVE-2026-139281",
+          "u": "https://security-tracker.debian.org/tracker/CVE-2026-139281"
+        },
+        {
+          "t": "Ubuntu CVE-2026-139281",
+          "u": "https://ubuntu.com/security/CVE-2026-139281"
+        },
+        {
+          "t": "Red Hat CVE-2026-139281",
+          "u": "https://access.redhat.com/security/cve/cve-2026-139281"
+        }
+      ]
+    },
+    {
+      "id": "cisco-esa-131530",
+      "titulo": "Cisco Secure Email Gateway: e-mail forjado executa comandos como root (explorada)",
+      "tecnologia": "email-gateway",
+      "tipo": "manual",
+      "situacao": "explorado",
+      "exploracao": "CISA KEV desde 09/12.",
+      "kev": "2026-12-09",
+      "publicado_em": "2026-12-09",
+      "cves": [
+        "CVE-2026-131530"
+      ],
+      "resumo": "O motor antispam do AsyncOS avalia como código trechos de certos cabeçalhos SMTP. Basta enviar ao gateway um e-mail com cabeçalhos forjados, sem qualquer autenticação, para executar comandos como root no sistema operacional do equipamento. Falha diferente da CVE-2026-76519 (aviso cisco-sa-esa-afw).",
+      "afetadas": "Cisco Secure Email Gateway (antigo ESA/IronPort) com AsyncOS nas versões indicadas no aviso cisco-sa-esa-code-inj-8zUTerfW.",
+      "softwares": [
+        "Gateway de e-mail institucional (antispam/antivírus na frente do Exim/Zimbra/Microsoft 365)"
+      ],
+      "mitigacao": [
+        "Aplicar a versão corrigida do AsyncOS indicada pela Cisco",
+        "Restringir as interfaces de gerência à rede de administração",
+        "Procurar contas, arquivos e processos inesperados e revisar logs (KEV exige triagem forense)"
+      ],
+      "como_verificar": "CLI do gateway: version (ou System Administration > System Upgrade na interface web).",
+      "referencias": [
+        {
+          "t": "Aviso Cisco cisco-sa-esa-code-inj-8zUTerfW",
+          "u": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-esa-code-inj-8zUTerfW"
+        },
+        {
+          "t": "NVD CVE-2026-131530",
+          "u": "https://nvd.nist.gov/vuln/detail/CVE-2026-131530"
+        },
+        {
+          "t": "CISA KEV",
+          "u": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog"
+        }
+      ]
+    },
+    {
+      "id": "iis-aspnet-142748",
+      "titulo": "IIS e ASP.NET clássico: execução de código sem login (NemesIIS, explorada)",
+      "tecnologia": "windows-iis",
+      "tipo": "manual",
+      "situacao": "explorado",
+      "exploracao": "CISA KEV desde 09/12 (CVE-2026-142748, uso em ransomware conhecido) e 10/12 (CVE-2026-105519); alertas CTIR Gov 113/2026 e 117/2026 e CAIS/RNP de 11/12.",
+      "kev": "2026-12-09",
+      "publicado_em": "2026-12-09",
+      "cves": [
+        "CVE-2026-142748",
+        "CVE-2026-105519"
+      ],
+      "resumo": "Duas falhas exploradas em servidores IIS. A CVE-2026-142748 (NemesIIS) é injeção de código no pipeline de compilação dinâmica do ASP.NET clássico (.NET Framework): um caminho HTTP forjado executa código no processo da aplicação, sem autenticação. A CVE-2026-105519 é resolução incorreta de caminhos equivalentes no IIS que leva a execução remota de código em aplicações com autenticação por formulário (Forms) e restrições de acesso por configuração; a Microsoft lançou atualização fora de ciclo. O ASP.NET Core não é afetado pela CVE-2026-142748. O alerta do CAIS cita ainda a CVE-2026-145705 (IIS2Bleed, vazamento de memória no HTTP.sys), que não está no KEV.",
+      "afetadas": ".NET Framework 3.5 e 4.6.2 a 4.8.1 sem a atualização cumulativa de dezembro de 2026 (KBs na tabela da Microsoft) e Windows/IIS sem a atualização fora de ciclo da CVE-2026-105519. Versões exatas no Security Update Guide.",
+      "softwares": [
+        "Sistemas web em ASP.NET (WebForms/MVC) no IIS",
+        "Portais e sistemas legados de gestão acadêmica ou administrativa em Windows Server",
+        "Serviços que usam o HTTP.sys (CVE-2026-145705)"
+      ],
+      "mitigacao": [
+        "Aplicar a atualização cumulativa de dezembro do .NET Framework e a atualização fora de ciclo do IIS (Windows Update/WSUS) e reiniciar",
+        "Servidor sem correção disponível (Windows sem suporte): isolar ou desativar o serviço e migrar",
+        "Até atualizar, restringir o acesso aos sites IIS à rede interna ou VPN",
+        "Procurar processos filhos inesperados do w3wp.exe e arquivos .aspx/.dll novos nas pastas das aplicações; a atualização não remove um comprometimento já ocorrido"
+      ],
+      "como_verificar": "PowerShell: Get-HotFix | Sort-Object InstalledOn -Descending | Select -First 10; versão do .NET Framework: (Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\NET Framework Setup\\NDP\\v4\\Full').Release; IIS instalado: Get-WindowsFeature Web-Server",
+      "referencias": [
+        {
+          "t": "Microsoft CVE-2026-142748",
+          "u": "https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-142748"
+        },
+        {
+          "t": "Microsoft CVE-2026-105519",
+          "u": "https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-105519"
+        },
+        {
+          "t": "Microsoft: orientação da atualização fora de ciclo do IIS",
+          "u": "https://www.microsoft.com/en-us/msrc/blog/2026/12/customer-guidance-for-the-out-of-band-iis-security-update-cve-2026-105519"
+        },
+        {
+          "t": "Microsoft Learn: KBs do .NET Framework de dezembro de 2026",
+          "u": "https://learn.microsoft.com/en-us/dotnet/framework/release-notes/2026/12-08-december-cumulative-update#summary-tables"
+        },
+        {
+          "t": "CTIR Gov Alerta 113/2026",
+          "u": "https://www.gov.br/gsi/pt-br/assuntos/ctir/alertas/2026/alerta-113-2026"
+        },
+        {
+          "t": "CTIR Gov Alerta 117/2026",
+          "u": "https://www.gov.br/gsi/pt-br/assuntos/ctir/alertas/2026/alerta-117-2026"
+        },
+        {
+          "t": "CISA KEV",
+          "u": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog"
+        }
+      ]
+    },
+    {
+      "id": "panos-saml-0342",
+      "titulo": "Palo Alto PAN-OS: assinatura SAML não verificada (explorada)",
+      "tecnologia": "vpn-firewall",
+      "tipo": "manual",
+      "situacao": "explorado",
+      "exploracao": "CISA KEV desde 10/12.",
+      "kev": "2026-12-10",
+      "publicado_em": "2026-12-10",
+      "cves": [
+        "CVE-2026-0342"
+      ],
+      "resumo": "Na autenticação SAML do PAN-OS a assinatura criptográfica não é verificada corretamente: um atacante sem login pode derrubar o firewall ou fazê-lo enviar requisições a serviços internos (SSRF). Atinge equipamentos com SAML configurado, como no portal e gateway GlobalProtect.",
+      "afetadas": "PAN-OS nas versões indicadas no aviso da Palo Alto Networks.",
+      "softwares": [
+        "Firewall e VPN (GlobalProtect) com login SAML/SSO (por exemplo CAFe ou Microsoft Entra ID)"
+      ],
+      "mitigacao": [
+        "Aplicar a versão corrigida do PAN-OS indicada pela Palo Alto",
+        "Restringir a interface de gerência à rede de administração",
+        "Revisar logs de autenticação SAML e conexões do firewall para serviços internos"
+      ],
+      "como_verificar": "CLI: show system info | match sw-version",
+      "referencias": [
+        {
+          "t": "Palo Alto Networks CVE-2026-0342",
+          "u": "https://security.paloaltonetworks.com/CVE-2026-0342"
+        },
+        {
+          "t": "NVD CVE-2026-0342",
+          "u": "https://nvd.nist.gov/vuln/detail/CVE-2026-0342"
+        },
+        {
+          "t": "CISA KEV",
+          "u": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog"
+        }
+      ]
+    },
+    {
+      "id": "f5-bigip-apm-145717",
+      "titulo": "F5 BIG-IP APM: execução de código sem login com perfil VDI (explorada)",
+      "tecnologia": "vpn-firewall",
+      "tipo": "manual",
+      "situacao": "explorado",
+      "exploracao": "CISA KEV desde 09/12.",
+      "kev": "2026-12-09",
+      "publicado_em": "2026-12-09",
+      "cves": [
+        "CVE-2026-145717"
+      ],
+      "resumo": "Com o módulo APM provisionado e um perfil de VDI (Virtual Desktop Infrastructure) configurado, requisições forjadas fazem o TMM executar código do atacante, sem autenticação.",
+      "afetadas": "BIG-IP APM nas versões indicadas no artigo K000163963 da F5.",
+      "softwares": [
+        "Balanceador de carga e VPN SSL (BIG-IP APM)",
+        "Acesso remoto a desktops virtuais (VDI) e laboratórios"
+      ],
+      "mitigacao": [
+        "Aplicar a versão corrigida indicada pela F5",
+        "Se não usar VDI, remover o perfil VDI das políticas de acesso",
+        "Restringir a interface de gerência à rede de administração"
+      ],
+      "como_verificar": "tmsh show sys version; perfis VDI: tmsh list apm profile vdi",
+      "referencias": [
+        {
+          "t": "F5 K000163963",
+          "u": "https://my.f5.com/manage/s/article/K000163963"
+        },
+        {
+          "t": "NVD CVE-2026-145717",
+          "u": "https://nvd.nist.gov/vuln/detail/CVE-2026-145717"
+        },
+        {
+          "t": "CISA KEV",
+          "u": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog"
         }
       ]
     },
@@ -3805,6 +4294,83 @@
       ],
       "referencias": [],
       "como_verificar": "jupyterhub --version"
+    },
+    {
+      "id": "shibboleth-sp-ecp-2026-11",
+      "titulo": "Shibboleth SP / OpenSAML C++: sessões forjadas pelo endpoint ECP",
+      "tecnologia": "identidade",
+      "tipo": "pacote",
+      "situacao": "urgente",
+      "publicado_em": "2026-11-30",
+      "cves_de": [
+        "DSA-6670-1",
+        "DSA-6671-1"
+      ],
+      "cves": [],
+      "fontes": {
+        "deb12": [
+          "opensaml",
+          "shibboleth-sp"
+        ],
+        "deb13": [
+          "opensaml",
+          "shibboleth-sp"
+        ],
+        "u2004": [
+          "opensaml",
+          "shibboleth-sp"
+        ],
+        "u2204": [
+          "opensaml",
+          "shibboleth-sp"
+        ],
+        "u2404": [
+          "opensaml",
+          "shibboleth-sp"
+        ],
+        "u2604": [
+          "opensaml",
+          "shibboleth-sp"
+        ]
+      },
+      "resumo": "Falha crítica na biblioteca OpenSAML C++ usada pelo Shibboleth Service Provider: um atacante sem login forja asserções SAML pelo endpoint ECP (ativo por padrão) e abre sessão como qualquer usuário de qualquer IdP confiável, contornando o controle de acesso. Ainda sem CVE atribuído. O mesmo pacote corrige injeção de SQL no plugin de armazenamento ODBC.",
+      "afetadas": "OpenSAML C++ anterior a 3.3.2 e Shibboleth SP anterior a 3.6.1. Debian 13: opensaml 3.3.1-2+deb13u1 e shibboleth-sp 3.5.0+dfsg-2+deb13u2 corrigem. Debian 12 e Ubuntu ainda sem pacote corrigido: aplique a mitigação.",
+      "softwares": [
+        "Sistemas protegidos por login federado da CAFe (RNP) via mod_shib",
+        "Portais, bibliotecas digitais e sistemas acadêmicos com Apache + shibd"
+      ],
+      "mitigacao": [
+        "Atualizar libsaml/opensaml e shibboleth-sp e reiniciar shibd e o Apache; no início do shibd.log deve aparecer OpenSAML 3.3.2",
+        "Sem correção disponível: desativar ou bloquear o perfil ECP de entrada conforme a página de mitigação do projeto Shibboleth",
+        "Quem usa o plugin ODBC: atualizar ou migrar para outro StorageService"
+      ],
+      "referencias": [
+        {
+          "t": "Shibboleth SP Security Advisory 30/11/2026 (OpenSAML ECP)",
+          "u": "https://shibboleth.net/community/advisories/secadv_20261130.txt"
+        },
+        {
+          "t": "Shibboleth SP Security Advisory 30/11/2026 (ODBC)",
+          "u": "https://shibboleth.net/community/advisories/secadv_20261130a.txt"
+        },
+        {
+          "t": "Mitigações (wiki do Shibboleth)",
+          "u": "https://shibboleth.atlassian.net/wiki/x/JgDHXgE"
+        },
+        {
+          "t": "Debian DSA-6670-1",
+          "u": "https://security-tracker.debian.org/tracker/DSA-6670-1"
+        },
+        {
+          "t": "Debian DSA-6671-1",
+          "u": "https://security-tracker.debian.org/tracker/DSA-6671-1"
+        }
+      ],
+      "bibliotecas": [
+        "libsaml12",
+        "libsaml13",
+        "libapache2-mod-shib"
+      ]
     },
     {
       "id": "nvd-shibboleth",
