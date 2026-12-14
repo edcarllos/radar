@@ -13,7 +13,8 @@
     "dns": "alta", "email": "alta", "eduroam-vpn": "alta", "ruby": "media", "cache": "media", "nodejs": "media",
     "python": "media", "sistema-base": "alta", "monitoramento": "media", "moodle": "alta", "gestao-ti": "media",
     "publicacao": "media", "bibliotecas-acervo": "media", "nuvem-arquivos": "media", "identidade": "alta",
-    "ci-devops": "media", "rede": "alta", "cftv": "media", "backup": "alta", "microsoft": "media", "sistemas-gov": "alta"
+    "ci-devops": "media", "rede": "alta", "cftv": "media", "backup": "alta", "microsoft": "media", "sistemas-gov": "alta",
+    "windows-iis": "alta"
   },
   "itens": {}
 }
