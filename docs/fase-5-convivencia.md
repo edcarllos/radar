@@ -95,7 +95,7 @@ v1 `2026-12-03T09:36-03:00` contra a produção da v2, 13 h depois, pelo caminho
 
 ## Encerramento (14/12/2026)
 
-A troca saiu antes do critério: em 14/12 o dono abriu mão dos 5 dias limpos, porque a v2 já cobre o que a v1 mostra. Até ali, as diferenças que restavam eram todas de regra (prazo, linhas do RHEL, alertas) e as regras já estavam no código.
+A troca saiu antes do critério: em 14/12 o dono abriu mão dos 5 dias limpos, porque a v2 já cobre o que a v1 mostra. No último dia comparado (13/12), 8 das 113 diferenças seguiam sem explicação, e o dono aceitou a troca com elas. Os casos "a investigar" da tabela acima ficam como pendências da v2, agora sem a v1 para comparar.
 
 - A convivência foi desligada em produção (`RADAR_CONVIVENCIA=0`), e o compose passou a deixá-la desligada por padrão. O código e os dias gravados ficam, para consulta em `/api/v1/convivencia`.
 - A curadoria passou do repositório da v1 para a pasta `curadoria/` deste repositório.
