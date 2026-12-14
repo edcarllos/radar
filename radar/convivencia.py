@@ -12,8 +12,9 @@ Cada diferença sai **bruta** e depois classificada. Só conta como explicada a 
   da Canonical para o mesmo pacote;
 - pontuação: só a prioridade da Ubuntu difere e a v1 não a tem (mesma causa);
 - prazo: nos dois lados a referência é o `coletado_em` do próprio lado (o prazo conta da primeira vez que cada versão
-  viu o item), o `prazo_dias` é igual e o vencimento é referência + prazo. O `coletado_em` e o `prazo_dias` de cada
-  lado ficam no contexto do dia; dia gravado sem eles continua não explicado;
+  viu o item), as duas primeiras vistas distam no máximo 2 dias (`PRIMEIRA_VISTA_MAX`), o `prazo_dias` é igual e o
+  vencimento é referência + prazo. O `coletado_em` e o `prazo_dias` de cada lado ficam no contexto do dia; dia
+  gravado sem eles continua não explicado;
 - RHEL (VEX × Hydra) e casos pontuais do KEV: lista fixa em `convivencia_explicadas.json` (item ou CVE, versão,
   motivo), conferida uma a uma nas fases 2 e 3;
 - RHEL, kpatch: em cada versão de sistema que difere, as linhas da v1 estão todas na v2 e as que só a v2 tem são
@@ -172,16 +173,25 @@ def _vence(referencia: str, dias: int | None) -> str | None:
     return (date.fromisoformat(referencia) + timedelta(days=dias)).isoformat() if dias else None
 
 
+# Distância máxima entre as primeiras vistas da v1 e da v2 para a diferença de prazo contar como explicada. Hoje todas
+# são de 1 dia (a v2 coleta de 2 em 2 h, a v1 uma vez por dia); 2 dias cobrem um dia sem coleta da v1. Sem limite, um
+# defeito que reiniciasse o `coletado_em` de um lado ficaria escondido como explicado.
+PRIMEIRA_VISTA_MAX = timedelta(days=2)
+
+
 def _explica_prazo(v1, v2, lados: dict | None) -> str | None:
     """`prazo`: (referencia, vence_em) dos dois lados; `lados`: {"v1": [coletado_em, prazo_dias], "v2": [...]},
     gravado pela comparação. Explica quando a referência de cada lado é o próprio `coletado_em` (o prazo conta da
-    primeira vez que cada versão viu o item), o `prazo_dias` é igual e o vencimento é referência + prazo."""
+    primeira vez que cada versão viu o item), as duas primeiras vistas distam no máximo `PRIMEIRA_VISTA_MAX`, o
+    `prazo_dias` é igual e o vencimento é referência + prazo."""
     if not lados or v1[0] == v2[0]:
         return None
     try:
         for (ref, vence), (coletado, dias) in ((v1, lados["v1"]), (v2, lados["v2"])):
             if not coletado or ref != coletado or vence != _vence(ref, dias):
                 return None
+        if abs(date.fromisoformat(v1[0]) - date.fromisoformat(v2[0])) > PRIMEIRA_VISTA_MAX:
+            return None
     except (KeyError, TypeError, ValueError):
         return None
     if lados["v1"][1] != lados["v2"][1]:

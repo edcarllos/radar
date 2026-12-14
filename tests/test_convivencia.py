@@ -92,6 +92,13 @@ def test_prazo_conta_da_primeira_vista_de_cada_versao():
     outro = {"prazo": {"nvd-veeam": {"v1": ["2026-12-04", 30], "v2": ["2026-12-03", 7]}}}
     assert convivencia.explicar(_prazo(["2026-12-04", "2027-01-03"], ["2026-12-03", "2026-12-10"]), outro, {}) is None
     assert convivencia.explicar(_prazo(["2026-12-04", "2026-12-12"], ["2026-12-03", "2026-12-10"]), ctx, {}) is None
+    # primeiras vistas a até 2 dias explicam; a 3 dias não, com a v1 ou a v2 antes
+    vence = {"2026-12-03": "2026-12-10", "2026-12-05": "2026-12-12", "2026-12-06": "2026-12-13"}
+    for v1, v2, explica in (("2026-12-05", "2026-12-03", True), ("2026-12-03", "2026-12-05", True),
+                            ("2026-12-06", "2026-12-03", False), ("2026-12-03", "2026-12-06", False)):
+        lados = {"prazo": {"nvd-veeam": {"v1": [v1, 7], "v2": [v2, 7]}}}
+        dif = _prazo([v1, vence[v1]], [v2, vence[v2]])
+        assert bool(convivencia.explicar(dif, lados, {})) is explica, (v1, v2)
     # dia gravado sem o contexto do prazo (ou sem o item nele): continua não explicado
     assert convivencia.explicar(d, {}, {}) is None
     assert convivencia.explicar(d, {"prazo": {}}, {}) is None
