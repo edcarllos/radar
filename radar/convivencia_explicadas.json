@@ -1,11 +1,14 @@
 {
-  "_leia": "Diferenças v1 × v2 conferidas uma a uma (docs/fase-2-distros.md e docs/fase-3-curadoria.md). Só entra aqui o que tem causa comprovada; o resto fica 'não explicada'.",
+  "_leia": "Diferenças v1 × v2 conferidas uma a uma (docs/fase-2-distros.md, docs/fase-3-curadoria.md e docs/fase-5-convivencia.md). Só entra aqui o que tem causa comprovada; o resto fica 'não explicada'.",
   "linhas_rhel": [
     {"id": "kernel-fragnesia", "rel": ["el8"], "motivo": "RHEL VEX × Hydra: o VEX lista também os kpatch-patch-* corrigidos (RHSA-2026:23470)"},
     {"id": "libzstd-124851", "rel": ["el9", "el10"], "motivo": "RHEL VEX × Hydra: o Hydra lista pacotes sem correção que o VEX não lista"},
     {"id": "openjdk-2026-11", "rel": ["el8"], "motivo": "RHEL VEX × Hydra: o VEX não traz a correção do java-1.8.0-ibm (RHSA-2026:102247)"},
     {"id": "python-tornado-pillow", "rel": ["el8"], "motivo": "RHEL VEX × Hydra: o VEX lista mais componentes afetados sem correção"},
     {"id": "tomcat-2026-11", "rel": ["el8"], "motivo": "RHEL VEX × Hydra: o VEX lista mais componentes afetados sem correção (log4j* e outros)"}
+  ],
+  "alertas": [
+    {"id": "chromium-125350", "url": "https://plataforma.rnp.br/arquivos/documents/CAIS-Alerta%2026_11_2026_%20Vulnerabilidade%20cr%C3%ADtica%20CVE-2026-125350%20no%20Google%20Chrome.txt?VersionId=TWnrqAzDFYdj5ubPP_6fvg0CffNd1E92", "motivo": "CAIS 26/11/2026 (CVE-2026-125350): o arquivo publicado traz só a assinatura; a v2 tira o CVE do título da lista do CAIS, a v1 só procura CVE no corpo e não liga o alerta ao item"}
   ],
   "kev": [
     {"cve": "CVE-2023-5217", "rel": "el8", "motivo": "RHEL, empate de pacote: Thunderbird e Firefox corrigidos na mesma versão; a v1 pega o primeiro da Hydra, a v2 o primeiro em ordem alfabética (estado e versão batem)"},
