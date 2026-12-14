@@ -9,7 +9,7 @@
 
 ## Curadoria
 
-Por enquanto, os itens curados (`itens.json`), a importância de cada tecnologia (`criticidade.json`) e as categorias do KEV (`categorias-kev.json`) ficam no [repositório da v1](https://github.com/edcarllos/radar-vulnerabilidades). Propostas de item entram lá.
+Os itens curados (`itens.json`), a importância de cada tecnologia (`criticidade.json`) e as categorias do KEV (`categorias-kev.json`) ficam em [`curadoria/`](curadoria/). Propostas de item entram por pull request nessa pasta, e o site as mostra na coleta seguinte ao merge.
 
 ## Código
 

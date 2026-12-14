@@ -20,7 +20,7 @@ Prazos aparecem sempre como "sugestão do Radar". Para CVE fora da curadoria, a 
 
 | Fonte | O que vem | Frequência |
 |---|---|---|
-| Curadoria (`itens.json`, `criticidade.json`, `categorias-kev.json` do repo da v1) | itens, importância por item e tecnologia, categorias do KEV | toda coleta; se vier inválida, fica a última versão boa e a fonte é marcada com erro |
+| Curadoria (`itens.json`, `criticidade.json`, `categorias-kev.json` da pasta `curadoria/`; até 14/12/2026, do repo da v1) | itens, importância por item e tecnologia, categorias do KEV | toda coleta; se vier inválida, fica a última versão boa e a fonte é marcada com erro |
 | Listas DSA e DLA do Debian (salsa) | aviso → CVEs e aviso → pacote e versão por versão do Debian (o `cves_de` dos itens e o "piso" dos avisos) | toda coleta (GET condicional) |
 | Avisos USN (`notices.json`, 16 páginas) | agora também aviso → CVEs | toda coleta |
 | Ubuntu por CVE (`ubuntu.com/security/cves/<id>.json`) | só para os CVEs dos itens curados: estado por pacote com "não afetado" e "não existe nesta versão", nota CVSS 3 e prioridade | renova cópias com mais de 1 dia, 4 pedidos em paralelo, até 10 min por coleta |

@@ -93,8 +93,12 @@ v1 `2026-12-03T09:36-03:00` contra a produção da v2, 13 h depois, pelo caminho
 
 - A **Microsoft na v1** está "desatualizada" desde 27/11. Enquanto ela continuar assim, as diferenças do Windows no KEV contam como explicadas pela fonte da v1, mas o critério **não fecha**: o Patch Tuesday exige a Microsoft da v1 em dia. Se a fonte da v1 não voltar até 09/12, a decisão sobre esse ponto fica com você. Mexer na v1 também depende da sua confirmação.
 
-## Falta nesta fase
+## Encerramento (14/12/2026)
 
-- Importar o histórico da branch `dados` da v1, idempotente pela coleta da v1, com a última passada no dia da troca.
-- Tirar a faixa "versão beta".
-- Troca no Pages, na forma que você escolher.
+A troca saiu antes do critério: em 14/12 o dono abriu mão dos 5 dias limpos, porque a v2 já cobre o que a v1 mostra. No último dia comparado (13/12), 8 das 113 diferenças seguiam sem explicação, e o dono aceitou a troca com elas. Os casos "a investigar" da tabela acima ficam como pendências da v2, agora sem a v1 para comparar.
+
+- A convivência foi desligada em produção (`RADAR_CONVIVENCIA=0`), e o compose passou a deixá-la desligada por padrão. O código e os dias gravados ficam, para consulta em `/api/v1/convivencia`.
+- A curadoria passou do repositório da v1 para a pasta `curadoria/` deste repositório.
+- Saiu a faixa "versão beta".
+- O Pages da v1 virou um redirecionamento para https://radar.esantos.info, e a coleta diária da v1 parou. Com ela pararam os scripts de verificação, correção e rollback, os índices e a issue de candidatos.
+- Fica para depois: importar o histórico da branch `dados` da v1, idempotente pela coleta da v1. A branch continua no repositório da v1.

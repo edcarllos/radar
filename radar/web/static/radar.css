@@ -329,10 +329,8 @@ a.metrica:hover { border-color: var(--c-link); }
   }
 }
 
-/* barra de estado: aviso de beta e data dos dados */
+/* barra de estado: data dos dados e "Atualizar agora" */
 .barra-estado { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-2) var(--e-4); padding-top: var(--e-3); padding-bottom: var(--e-3); }
-.aviso-beta { margin: 0; flex: 1 1 320px; padding: var(--e-1) 0 var(--e-1) var(--e-3); border-left: 3px solid var(--t-medio);
-  color: var(--c-texto-2); font-size: var(--fs-2); }
 .atualizar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-2) var(--e-3); color: var(--c-texto-2); font-size: var(--fs-2); }
 
 main { padding-bottom: var(--e-6); }
