@@ -3,6 +3,10 @@
 
 Avisos:
 - fonte atrasada: último sucesso há mais de 30 h (diárias) ou 6 h (as outras; a agenda é de 2 em 2 h);
+- NVD sem registros novos: o cursor `nvd.modificado` (`info.cursor` da fonte, fim da última janela que trouxe
+  registros) parado há mais de 10 h. A coleta segue dando certo, mas a NVD responde vazio; quieta de verdade ela
+  fica até ~7 h numa noite de fim de semana (12 a 13/12). Com a fonte já atrasada, só sai o aviso de atraso (o
+  cursor envelhece junto);
 - coleta presa: em andamento há mais de 3 h (a carga inicial fica de fora);
 - coletor sem pulso: `estado.json` sem regravação há mais de 10 min;
 - convivência com a v1 (fase 5, só se ligada): o último dia comparável tem diferença não explicada, ou nenhuma
@@ -15,6 +19,7 @@ from .. import config
 
 ATRASO_DIARIA = timedelta(hours=30)
 ATRASO = timedelta(hours=6)
+NVD_PARADA = timedelta(hours=10)
 COLETA_PRESA = timedelta(hours=3)
 SEM_PULSO = timedelta(minutes=10)
 CONVIVENCIA_PARADA = timedelta(hours=36)
@@ -55,6 +60,11 @@ def avisos(estado: dict, agora: datetime | None = None) -> list[dict]:
             idade = f"último sucesso há {_horas(agora - ok)}" if ok else "nunca coletada com sucesso"
             erro = f"; erro: {f['erro'][:200]}" if f.get("erro") else ""
             out.append({"chave": f"atraso-{nome}", "texto": f"fonte {nome} atrasada: {idade}{erro}"})
+        elif nome == "nvd":
+            cursor = _quando((f.get("info") or {}).get("cursor"))
+            if cursor and agora - cursor > NVD_PARADA:
+                out.append({"chave": "parada-nvd",
+                            "texto": f"fonte nvd sem registros novos há {_horas(agora - cursor)}"})
     return out
 
 

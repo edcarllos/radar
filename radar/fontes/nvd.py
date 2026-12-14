@@ -6,6 +6,11 @@ começou (menos 1 h de sobreposição), o que pega tudo o que mudou durante a ca
 
 Incremental: janelas de no máximo 120 dias (limite da API) em `lastModStartDate/lastModEndDate`.
 Um registro só é regravado se o `lastModified` dele for mais novo que o guardado.
+O cursor `nvd.modificado` só avança por janela que trouxe registros. Janela vazia (totalResults 0) para o laço e
+deixa o cursor onde estava: a NVD já respondeu 0 por horas seguidas e depois publicou o que mudou nesse meio-tempo,
+com `lastModified` dentro do período vazio. A próxima coleta pergunta de novo a partir do cursor (pergunta vazia
+custa um pedido). Quieta de verdade, a NVD passa sem mudanças até ~7 h numa noite de fim de semana (12 a 13/12);
+o status avisa com o cursor parado há mais de 10 h.
 
 O registro inteiro (objeto `cve` da API) fica comprimido com zstd; as tabelas de consulta são montadas
 na publicação, a partir daqui.
@@ -135,7 +140,8 @@ def carga_completa(con, cliente: Cliente, log: Log = print) -> dict:
         inicio = datetime.fromisoformat(estado["inicio"])
         banco.gravar_cursor(con, "nvd.modificado", _fmt(inicio - SOBREPOSICAO))
         banco.apagar_cursor(con, "nvd.carga")
-    return {"total_api": total, "gravados": gravados, "invalidos": invalidos, "pedidos": cliente.pedidos}
+    return {"total_api": total, "gravados": gravados, "invalidos": invalidos, "pedidos": cliente.pedidos,
+            "cursor": banco.ler_cursor(con, "nvd.modificado")}
 
 
 def incremental(con, cliente: Cliente, log: Log = print, agora: datetime | None = None) -> dict:
@@ -161,11 +167,15 @@ def incremental(con, cliente: Cliente, log: Log = print, agora: datetime | None 
             indice += len(vulns)
             if not vulns or indice >= d["totalResults"]:
                 break
+        if not indice:  # janela vazia: o cursor não passa dela (ver o início do módulo)
+            log(f"nvd: janela {_fmt(desde)} a {_fmt(ate)} voltou vazia; o cursor fica onde estava")
+            break
         with banco.transacao(con):
             banco.gravar_cursor(con, "nvd.modificado", _fmt(ate))
         desde = ate
     log(f"nvd: incremental com {vistos} registros vistos, {gravados} gravados")
-    return {"vistos": vistos, "gravados": gravados, "invalidos": invalidos, "pedidos": cliente.pedidos}
+    return {"vistos": vistos, "gravados": gravados, "invalidos": invalidos, "pedidos": cliente.pedidos,
+            "cursor": banco.ler_cursor(con, "nvd.modificado")}
 
 
 def registro(con, cve_id: str) -> dict | None:
