@@ -2,7 +2,7 @@
 
 Site público e gratuito com **todos os CVEs da NVD**. Para cada um, o Radar junta o catálogo KEV da CISA, o EPSS, a decisão SSVC e a situação da correção no Debian, na Ubuntu, no RHEL e no Windows Server. A ordem de prioridade pensa na TI de instituições públicas de ensino e pesquisa.
 
-> **Estado:** em construção (fase 0, medição). Enquanto isso, a versão atual continua em https://edcarllos.github.io/radar-vulnerabilidades/ ([repositório da v1](https://github.com/edcarllos/radar-vulnerabilidades)).
+> **Estado:** no ar em https://radar.esantos.info desde 14/12/2026, quando substituiu a v1. O endereço antigo (https://edcarllos.github.io/radar-vulnerabilidades/) leva para cá.
 
 *English: public site covering every CVE in the NVD, enriched with CISA KEV, EPSS, SSVC and per-distro fix status (Debian, Ubuntu, RHEL, Windows Server). The interface will be available in Portuguese and English.*
 
@@ -14,7 +14,7 @@ Site público e gratuito com **todos os CVEs da NVD**. Para cada um, o Radar jun
 - **Português e inglês**, tema claro ou escuro, e o site funciona sem JavaScript.
 - **Coleta contínua** num servidor próprio, com botão "Atualizar agora".
 
-Os scripts de verificação, correção e rollback continuam na v1 até a próxima etapa.
+Os scripts de verificação, correção e rollback da v1 deixaram de ser publicados na troca. O código deles continua no [repositório da v1](https://github.com/edcarllos/radar-vulnerabilidades).
 
 ## Privacidade (LGPD) e PPSI
 
@@ -33,7 +33,7 @@ Os scripts de verificação, correção e rollback continuam na v1 até a próxi
 ## Licença
 
 - **Código:** licença MIT (veja [LICENSE](LICENSE)).
-- **Textos dos itens curados:** resumos, mitigações e orientações, sob [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.pt_BR).
+- **Textos dos itens curados** (`curadoria/itens.json`): resumos, mitigações e orientações, sob [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.pt_BR).
 - **Dados das fontes:** seguem os termos de cada fonte (veja [NOTICE.md](NOTICE.md)).
 
 This product uses the NVD API but is not endorsed or certified by the NVD.

@@ -29,7 +29,7 @@ services:
     command: ["python", "-m", "radar.coletor"]
     environment:
       <<: *ambiente
-      RADAR_CONVIVENCIA: ${RADAR_CONVIVENCIA:-1}  # fase 5: diff diário com a v1
+      RADAR_CONVIVENCIA: ${RADAR_CONVIVENCIA:-0}  # fase 5 encerrada em 14/12/2026: a v1 parou de publicar
     mem_limit: 2g
     memswap_limit: 2g
     cpu_shares: 256

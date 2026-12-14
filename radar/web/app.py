@@ -429,7 +429,7 @@ FONTES = {
             "Domínio público (EUA); aviso da NVD", 6),
     "kev": ("CISA KEV", "https://www.cisa.gov/known-exploited-vulnerabilities-catalog", "CC0 1.0", 6),
     "epss": ("EPSS (FIRST)", "https://www.first.org/epss/", "Uso livre com atribuição ao FIRST", 30),
-    "curadoria": ("Curadoria do Radar (v1)", "https://github.com/edcarllos/radar-vulnerabilidades",
+    "curadoria": ("Curadoria do Radar", "https://github.com/edcarllos/radar/tree/main/curadoria",
                   "CC BY 4.0", 6),
     "debian": ("Debian Security Tracker", "https://security-tracker.debian.org/tracker/", "Dados públicos do Debian",
                30),

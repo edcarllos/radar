@@ -1,5 +1,5 @@
-"""Curadoria: `itens.json`, `criticidade.json` e `categorias-kev.json` do repositório da v1, a fonte única das
-duas versões enquanto a v1 coletar (plano, "Curadoria").
+"""Curadoria: `itens.json`, `criticidade.json` e `categorias-kev.json` da pasta `curadoria/` deste repositório
+(até 14/12/2026 vinham do repositório da v1, aposentada na troca). Propostas de item entram por pull request nela.
 
 Lidos por ETag e validados com as regras da v1 (`construir_dados.py`). Arquivo inválido não substitui a última
 versão boa: a fonte falha, o erro aparece em "Fontes" e o site segue com a cópia anterior.
@@ -12,7 +12,7 @@ from pathlib import Path
 
 from .. import banco, distros, rede
 
-BASE = "https://raw.githubusercontent.com/edcarllos/radar-vulnerabilidades/main/"
+BASE = "https://raw.githubusercontent.com/edcarllos/radar/main/curadoria/"
 ARQUIVOS = ("itens.json", "criticidade.json", "categorias-kev.json")
 TIPOS = ("pacote", "kernel", "app", "manual")
 SITUACOES = ("explorado", "urgente", "atencao", "nao_afetado")
