@@ -1,7 +1,7 @@
 import json
 import os
 import sqlite3
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from radar import coletor, convivencia, cve, estado
 from tests.test_coletor import fonte_nvd
@@ -71,6 +71,80 @@ def test_prioridade_so_na_v1_por_cache_antigo():
     # CVE na lista (a v2 deveria ter a prioridade): fica sem explicação
     assert convivencia.explicar(_pont("nvd-x", v1, v2), {**ctx, "lista_ubuntu": ["CVE-2026-2"]}, {}) is None
     assert convivencia.explicar(_pont("nvd-x", v1, v2), {**ctx, "lista_ubuntu": None}, {}) is None
+
+
+def _prazo(v1, v2, id_="nvd-veeam"):
+    return {"tipo": "prazo", "id": id_, "v1": v1, "v2": v2}
+
+
+def test_prazo_conta_da_primeira_vista_de_cada_versao():
+    d = _prazo(["2026-12-04", "2026-12-11"], ["2026-12-03", "2026-12-10"])
+    ctx = {"prazo": {"nvd-veeam": {"v1": ["2026-12-04", 7], "v2": ["2026-12-03", 7]}}}
+    assert convivencia.explicar(d, ctx, {}) == ("prazo conta da primeira vez que cada versão viu o item "
+                                                "(v1 em 2026-12-04, v2 em 2026-12-03)")
+    # sem prazo nos dois lados (nao_se_aplica): só a referência difere
+    sem = {"prazo": {"nvd-veeam": {"v1": ["2026-12-04", None], "v2": ["2026-12-03", None]}}}
+    assert convivencia.explicar(_prazo(["2026-12-04", None], ["2026-12-03", None]), sem, {})
+    # referência vinda do KEV (v2) ou da publicação (v1), depois da primeira vista: não explica
+    assert convivencia.explicar(_prazo(["2026-12-04", "2026-12-11"], ["2026-12-08", "2026-12-15"]), ctx, {}) is None
+    assert convivencia.explicar(_prazo(["2026-12-06", "2026-12-13"], ["2026-12-03", "2026-12-10"]), ctx, {}) is None
+    # prazo em dias diferente, ou vencimento que não é referência + prazo: não explica
+    outro = {"prazo": {"nvd-veeam": {"v1": ["2026-12-04", 30], "v2": ["2026-12-03", 7]}}}
+    assert convivencia.explicar(_prazo(["2026-12-04", "2027-01-03"], ["2026-12-03", "2026-12-10"]), outro, {}) is None
+    assert convivencia.explicar(_prazo(["2026-12-04", "2026-12-12"], ["2026-12-03", "2026-12-10"]), ctx, {}) is None
+    # dia gravado sem o contexto do prazo (ou sem o item nele): continua não explicado
+    assert convivencia.explicar(d, {}, {}) is None
+    assert convivencia.explicar(d, {"prazo": {}}, {}) is None
+    assert convivencia.explicar(d, {"prazo": {"nvd-veeam": {"v1": [None, 7], "v2": ["2026-12-03", 7]}}}, {}) is None
+
+
+def _rhel(v1, v2, id_="kernel-nfsd-oob-99362"):
+    return {"tipo": "linhas_rhel", "id": id_, "v1": v1, "v2": v2}
+
+
+KERNEL = ["kernel", "corrigido", "0:5.14.0-611.5.1.el9_7", "RHSA-2026:100001"]
+KPATCH = ["kpatch-patch-5_14_0-741_27_1", "corrigido", "0:1-1.el9_9", "RHSA-2026:110569"]
+
+
+def test_kpatch_so_na_v2_explicado_pela_regra_generica():
+    exp = convivencia._explicadas()
+    d = _rhel({"el9": [KERNEL]}, {"el9": sorted([KERNEL, KPATCH])})
+    assert convivencia.explicar(d, {}, exp) == ("RHEL VEX × Hydra: o VEX lista também os kpatch-patch-* corrigidos "
+                                                "(RHSA-2026:110569)")
+    assert convivencia.explicar(_rhel({}, {"el9": [KPATCH]}), {}, exp)  # versão que só a v2 tem
+    # linha a mais que não é kpatch: não explica
+    outra = ["kernel-rt", "corrigido", "0:5.14.0-611.5.1.el9_7", "RHSA-2026:100001"]
+    assert convivencia.explicar(_rhel({"el9": [KERNEL]}, {"el9": [KERNEL, KPATCH, outra]}), {}, exp) is None
+    # linha da v1 que falta na v2, ou o mesmo pacote com outra versão, mesmo com o kpatch a mais: não explica
+    assert convivencia.explicar(_rhel({"el9": [KERNEL, outra]}, {"el9": [KERNEL, KPATCH]}), {}, exp) is None
+    nova = [*KERNEL[:2], "0:5.14.0-611.9.1.el9_7", KERNEL[3]]
+    assert convivencia.explicar(_rhel({"el9": [KERNEL]}, {"el9": [nova, KPATCH]}), {}, exp) is None
+    # linha repetida na v2: a sobra não é só kpatch
+    assert convivencia.explicar(_rhel({"el9": [KERNEL]}, {"el9": [KERNEL, KERNEL, KPATCH]}), {}, exp) is None
+    # kpatch sem correção: explica, sem dizer "corrigidos"
+    afetado = [KPATCH[0], "afetado", "", ""]
+    assert convivencia.explicar(_rhel({"el9": [KERNEL]}, {"el9": [KERNEL, afetado]}), {}, exp) == (
+        "RHEL VEX × Hydra: o VEX lista também os kpatch-patch-*")
+    # a lista fixa continua valendo e vem primeiro
+    frag = _rhel({"el8": [KERNEL]}, {"el8": [KERNEL, KPATCH]}, "kernel-fragnesia")
+    assert convivencia.explicar(frag, {}, exp).endswith("(RHSA-2026:23470)")
+
+
+CTIR = "https://www.gov.br/gsi/alerta-1"
+
+
+def test_alerta_do_cais_so_com_assinatura_pela_lista():
+    exp = convivencia._explicadas()
+    cais = next(x["url"] for x in exp["alertas"] if x["id"] == "chromium-125350")
+    d = {"tipo": "alertas", "id": "chromium-125350", "v1": [CTIR], "v2": sorted([CTIR, cais])}
+    assert "só a assinatura" in convivencia.explicar(d, {}, exp)
+    assert convivencia.explicar({**d, "v1": [], "v2": [cais]}, {}, exp)
+    # URL a mais que não está na lista: não explica
+    assert convivencia.explicar({**d, "v2": sorted([CTIR, cais, CTIR + "-2"])}, {}, exp) is None
+    # URL da v1 que falta na v2: não explica
+    assert convivencia.explicar({**d, "v2": [cais]}, {}, exp) is None
+    # a mesma URL em outro item: não foi conferida para ele
+    assert convivencia.explicar({**d, "id": "chromium-2026-12"}, {}, exp) is None
 
 
 def test_epss_do_dia_le_so_os_pedidos(tmp_path, monkeypatch):
@@ -172,6 +246,37 @@ def test_comparar_igual_e_com_diferenca(tmp_path):
     convivencia.gravar(est, tmp_path / "convivencia", r)  # idempotente pela coleta da v1
     assert len(convivencia.resumos(est)) == 1
     assert len(list((tmp_path / "convivencia").glob("*.json"))) == 1
+
+
+def test_prazo_explicado_pelo_contexto_gravado(tmp_path):
+    preparar_dados(tmp_path)
+    serve, vulns, exploradas = _v1_igual(tmp_path)
+    (tmp_path / "downloads").mkdir(exist_ok=True)
+    (tmp_path / "downloads" / "kev.json").write_text('{"catalogVersion": "2026.12.09"}')
+    it, = vulns["itens"]
+    dec, visto_v2 = it["decisao"], it["coletado_em"]
+    assert dec["referencia"] == visto_v2 and dec["prazo_dias"]  # a v2 conta o prazo da primeira vista
+    # a v1 viu o item um dia depois: referência e vencimento andam um dia
+    visto_v1 = (date.fromisoformat(visto_v2) + timedelta(days=1)).isoformat()
+    it["coletado_em"] = dec["referencia"] = visto_v1
+    dec["vence_em"] = (date.fromisoformat(visto_v1) + timedelta(days=dec["prazo_dias"])).isoformat()
+    r = convivencia.comparar(serve, tmp_path / "downloads", vulns, exploradas, [], AGORA,
+                             v2_inicio=AGORA + timedelta(minutes=30))
+    d, = r["diferencas"]
+    assert d["tipo"] == "prazo" and f"v1 em {visto_v1}, v2 em {visto_v2}" in d["explicacao"]
+    assert r["resumo"]["limpo"]
+    assert r["contexto"]["prazo"] == {it["id"]: {"v1": [visto_v1, dec["prazo_dias"]],
+                                                 "v2": [visto_v2, dec["prazo_dias"]]}}
+    est = estado.abrir(tmp_path / "state" / "state.db")
+    pasta = tmp_path / "convivencia"
+    convivencia.gravar(est, pasta, r)
+    assert convivencia.reclassificar(est, pasta, log=lambda *_: None) == 0  # o contexto sobrevive ao JSON
+    # dia gravado antes do contexto do prazo: continua não explicado
+    del r["contexto"]["prazo"]
+    convivencia.gravar(est, pasta, r)
+    assert convivencia.reclassificar(est, pasta, log=lambda *_: None) == 1
+    s, = convivencia.resumos(est)
+    assert s["nao_explicadas"] == 1 and not s["limpo"]
 
 
 # ---------------------------------------------------------------- coletor

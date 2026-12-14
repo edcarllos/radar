@@ -11,8 +11,16 @@ Cada diferença sai **bruta** e depois classificada. Só conta como explicada a 
 - Ubuntu, linhas: a v1 marcou a linha "nao_verificado" (não tinha o arquivo do Ubuntu por CVE) e a v2 traz o estado
   da Canonical para o mesmo pacote;
 - pontuação: só a prioridade da Ubuntu difere e a v1 não a tem (mesma causa);
+- prazo: nos dois lados a referência é o `coletado_em` do próprio lado (o prazo conta da primeira vez que cada versão
+  viu o item), o `prazo_dias` é igual e o vencimento é referência + prazo. O `coletado_em` e o `prazo_dias` de cada
+  lado ficam no contexto do dia; dia gravado sem eles continua não explicado;
 - RHEL (VEX × Hydra) e casos pontuais do KEV: lista fixa em `convivencia_explicadas.json` (item ou CVE, versão,
   motivo), conferida uma a uma nas fases 2 e 3;
+- RHEL, kpatch: em cada versão de sistema que difere, as linhas da v1 estão todas na v2 e as que só a v2 tem são
+  `kpatch-patch-*` (o VEX lista os kpatch, o Hydra não);
+- alertas nacionais: as URLs da v1 estão todas na v2 e as que só a v2 tem estão na lista fixa de
+  `convivencia_explicadas.json` para o item (ex.: alerta do CAIS publicado só com a assinatura: a v2 tira o CVE do
+  título da lista do CAIS, a v1 só procura CVE no corpo);
 - KEV: os tipos já classificados por `paridade.kev` (UCT `retired/` e fornecedor fora da Microsoft).
 
 Todo o resto fica "não explicada" até alguém olhar. Um dia é **comparável** quando a v1 coletou na mesma data local
@@ -25,6 +33,7 @@ painel (`estado.json`), de onde saem `/api/v1/convivencia` e o aviso de operaç�
 
 import json
 import sqlite3
+from collections import Counter
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -130,6 +139,61 @@ def _explica_rhel(item: str, v1: dict, v2: dict, lista: list[dict]) -> str | Non
     return None
 
 
+def _explica_kpatch(v1: dict, v2: dict) -> str | None:
+    """`linhas_rhel`: em cada versão que difere, as linhas da v1 estão todas na v2 e as que só a v2 tem são
+    `kpatch-patch-*`. O VEX lista os kpatch e o Hydra não (a mesma causa do `kernel-fragnesia` da lista fixa)."""
+    difs = _rels_diferentes(v1, v2)
+    if not difs:
+        return None
+    extras = []
+    for rel in difs:
+        a, b = Counter(map(tuple, v1.get(rel, []))), Counter(map(tuple, v2.get(rel, [])))
+        so_v2 = b - a
+        if a - b or not so_v2 or any(not x[0].startswith("kpatch-patch-") for x in so_v2):
+            return None
+        extras += list(so_v2)
+    corrigidos = " corrigidos" if all(x[1] == "corrigido" for x in extras) else ""
+    avisos = ", ".join(sorted({x[3] for x in extras if x[3]}))
+    return f"RHEL VEX × Hydra: o VEX lista também os kpatch-patch-*{corrigidos}" + (f" ({avisos})" if avisos else "")
+
+
+def _explica_alertas(item: str, v1: list, v2: list, lista: list[dict]) -> str | None:
+    """`alertas`: URLs dos alertas nacionais. As da v1 estão todas na v2 e as que só a v2 tem estão todas na lista fixa
+    para o item (alerta conferido um a um)."""
+    motivos = {x["url"]: x["motivo"] for x in lista if x["id"] == item}
+    a, b = Counter(v1), Counter(v2)
+    so_v2 = b - a
+    if a - b or not so_v2 or any(u not in motivos for u in so_v2):
+        return None
+    return "; ".join(sorted({motivos[u] for u in so_v2}))
+
+
+def _vence(referencia: str, dias: int | None) -> str | None:
+    return (date.fromisoformat(referencia) + timedelta(days=dias)).isoformat() if dias else None
+
+
+def _explica_prazo(v1, v2, lados: dict | None) -> str | None:
+    """`prazo`: (referencia, vence_em) dos dois lados; `lados`: {"v1": [coletado_em, prazo_dias], "v2": [...]},
+    gravado pela comparação. Explica quando a referência de cada lado é o próprio `coletado_em` (o prazo conta da
+    primeira vez que cada versão viu o item), o `prazo_dias` é igual e o vencimento é referência + prazo."""
+    if not lados or v1[0] == v2[0]:
+        return None
+    try:
+        for (ref, vence), (coletado, dias) in ((v1, lados["v1"]), (v2, lados["v2"])):
+            if not coletado or ref != coletado or vence != _vence(ref, dias):
+                return None
+    except (KeyError, TypeError, ValueError):
+        return None
+    if lados["v1"][1] != lados["v2"][1]:
+        return None
+    return f"prazo conta da primeira vez que cada versão viu o item (v1 em {v1[0]}, v2 em {v2[0]})"
+
+
+def _lado_prazo(item: dict) -> list:
+    """O que `_explica_prazo` precisa de um lado, guardado no contexto (a diferença só tem referência e vencimento)."""
+    return [item.get("coletado_em"), (item.get("decisao") or {}).get("prazo_dias")]
+
+
 def _familias_pontuacao(v1, v2) -> set[str]:
     """Campos de `pontuacao` que diferem, com os nomes usados em FONTE_V1 (epss, prioridade_ubuntu)."""
     nomes = ("valor", "versao", "fonte", "epss", "prioridade_ubuntu")
@@ -191,8 +255,13 @@ def explicar(d: dict, ctx: dict, exp: dict) -> str | None:
                                  ctx.get("epss_outro") or {})
                 or _explica_prioridade_cache(d["v1"], d["v2"], (ctx.get("cves_v1") or {}).get(d["id"], []),
                                              set(lista) if lista is not None else None))
+    if t == "prazo":
+        return _explica_prazo(d["v1"], d["v2"], (ctx.get("prazo") or {}).get(d["id"]))
     if t == "linhas_rhel":
-        return _explica_rhel(d["id"], d["v1"], d["v2"], exp.get("linhas_rhel", []))
+        return (_explica_rhel(d["id"], d["v1"], d["v2"], exp.get("linhas_rhel", []))
+                or _explica_kpatch(d["v1"], d["v2"]))
+    if t == "alertas":
+        return _explica_alertas(d["id"], d["v1"], d["v2"], exp.get("alertas", []))
     if t == "kev_explicada_uct_retired":
         return "Ubuntu: a v1 lia só active/ do UCT; o VEX traz 'decided to not fix' (adiado)"
     if t == "kev_explicada_fornecedor":
@@ -265,6 +334,9 @@ def comparar(serve_db: Path, downloads: Path, vulns: dict, exploradas: dict, fon
            "epss_cve": {i["id"]: (i.get("pontuacao") or {}).get("epss_cve") for i in vulns.get("itens", [])},
            "cves_v1": {i["id"]: i.get("cves") or [] for i in vulns.get("itens", [])},
            "lista_ubuntu": sorted(lista_ubuntu) if lista_ubuntu is not None else None}
+    v1_por_id, v2_por_id = {i["id"]: i for i in vulns.get("itens", [])}, {i["id"]: i for i in v2_itens}
+    ctx["prazo"] = {d["id"]: {"v1": _lado_prazo(v1_por_id[d["id"]]), "v2": _lado_prazo(v2_por_id[d["id"]])}
+                    for d in ri["campos"]["prazo"]["exemplos"]}
     difs = classificar(brutas(ri, rk), ctx, _explicadas())
     entrada = {
         "v1": {"coleta": v1c.get("id"), "data": v1c.get("data"), "kev_versao": v1c.get("kev_versao"),
