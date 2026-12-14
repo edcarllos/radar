@@ -9,8 +9,8 @@ Um registro só é regravado se o `lastModified` dele for mais novo que o guarda
 O cursor `nvd.modificado` só avança por janela que trouxe registros. Janela vazia (totalResults 0) para o laço e
 deixa o cursor onde estava: a NVD já respondeu 0 por horas seguidas e depois publicou o que mudou nesse meio-tempo,
 com `lastModified` dentro do período vazio. A próxima coleta pergunta de novo a partir do cursor (pergunta vazia
-custa um pedido). Quieta de verdade (noites de fim de semana), a NVD passa até ~3 h sem mudanças; o status avisa
-com o cursor parado há mais de 6 h.
+custa um pedido). Quieta de verdade, a NVD passa sem mudanças até ~7 h numa noite de fim de semana (12 a 13/12);
+o status avisa com o cursor parado há mais de 10 h.
 
 O registro inteiro (objeto `cve` da API) fica comprimido com zstd; as tabelas de consulta são montadas
 na publicação, a partir daqui.

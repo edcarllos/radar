@@ -181,18 +181,18 @@ def test_status_avisa_cursor_da_nvd_parado():
         return {"pulso": "2026-12-13T11:59:00Z",
                 "fontes": [{"nome": "nvd", "ultimo_ok": ultimo_ok, "erro": None, "info": info, **extra}]}
 
-    assert status.avisos(est("2026-12-13T06:30:00.000+00:00"), agora) == []  # 5,5 h: ainda no prazo
-    assert status.avisos(est("2026-12-13T05:00:00.000+00:00"), agora) == [
-        {"chave": "parada-nvd", "texto": "fonte nvd sem registros novos há 7 h"}]
+    assert status.avisos(est("2026-12-13T02:30:00.000+00:00"), agora) == []  # 9,5 h: ainda no prazo
+    assert status.avisos(est("2026-12-13T01:30:00.000+00:00"), agora) == [  # 10,5 h
+        {"chave": "parada-nvd", "texto": "fonte nvd sem registros novos há 10 h"}]
     assert status.avisos(est(None), agora) == []  # estado de antes desta versão, sem o cursor
     sem_info = est(None)
     del sem_info["fontes"][0]["info"]
     assert status.avisos(sem_info, agora) == []
     # com a fonte falhando, o cursor envelhece junto: só o aviso de atraso, que traz o erro
-    av = status.avisos(est("2026-12-13T02:00:00.000+00:00", "2026-12-13T02:00:00Z", erro="ErroFonte: 503"), agora)
+    av = status.avisos(est("2026-12-13T00:00:00.000+00:00", "2026-12-13T00:00:00Z", erro="ErroFonte: 503"), agora)
     assert [a["chave"] for a in av] == ["atraso-nvd"]
     # outra fonte com algo chamado "cursor" não entra nessa conta
-    outra = est("2026-12-13T02:00:00.000+00:00")
+    outra = est("2026-12-12T20:00:00.000+00:00")  # 16 h
     outra["fontes"][0]["nome"] = "kev"
     assert status.avisos(outra, agora) == []
 
